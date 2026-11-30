@@ -10,9 +10,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovementEnti
 
     List<StockMovementEntity> findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(Long productId);
 
-    Optional<StockMovementEntity> findByIdempotencyKey(String idempotencyKey);
+    List<StockMovementEntity> findAllByServiceRequestServiceRequestId(Long serviceRequestId);
 
-    Optional<StockMovementEntity> findByServiceRequestServiceRequestIdAndMovementType(
-            Long serviceRequestId,
-            String movementType);
+    Optional<StockMovementEntity> findByIdempotencyKey(String idempotencyKey);
 }

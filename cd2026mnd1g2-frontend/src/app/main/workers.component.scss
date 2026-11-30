@@ -5,6 +5,8 @@
 .ship-name { font-size: .7rem; letter-spacing: .18rem; opacity: .75; }
 .workers-header nav { display: flex; gap: .5rem; }
 .header-link { border: 0; background: transparent; color: white; cursor: pointer; font-weight: 700; }
+.worker-selector { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 18px 24px 0; color: #17324d; font-weight: 700; }
+.worker-selector select { min-width: 230px; border: 1px solid #cbd7e0; border-radius: 8px; padding: 10px 12px; background: white; color: #17324d; font: inherit; }
 .department-selection { max-width: 980px; margin: 0 auto; padding: 64px 24px; text-align: center; }
 .department-selection h1 { margin-bottom: 32px; }
 .department-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
@@ -15,9 +17,12 @@
 .housekeeping .department-icon, .housekeeping button { background: #1677a8; }
 .maintenance .department-icon, .maintenance button { background: #e67e22; }
 .department-card button { width: 100%; border: 0; border-radius: 10px; color: white; padding: 14px; font-weight: 800; cursor: pointer; }
+.department-card button:disabled { opacity: .55; cursor: not-allowed; }
 .department-board { max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
 .board-heading { display: flex; align-items: center; gap: 18px; }
+.board-actions { display: flex; gap: 10px; }
 .back-button { border: 0; background: transparent; color: #1677a8; cursor: pointer; font-weight: 700; }
+.back-button:disabled { opacity: .55; cursor: wait; }
 .counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 20px 0 26px; }
 .counter { display: flex; flex-direction: column; align-items: center; padding: 18px; border-radius: 14px; background: white; box-shadow: 0 4px 14px rgba(23, 50, 77, .08); }
 .counter strong { font-size: 2rem; }

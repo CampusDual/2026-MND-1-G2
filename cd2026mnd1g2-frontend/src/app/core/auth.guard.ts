@@ -15,3 +15,26 @@ export const authGuard: CanActivateFn = () => {
 
   return router.createUrlTree(['/login']);
 };
+
+export const adminGuard: CanActivateFn = () => {
+  const authService: AuthService = inject(AuthService);
+  const router: Router = inject(Router);
+
+  if (authService.isAuthenticated() && authService.hasRole('ROLE_ADMIN')) {
+    return true;
+  }
+
+  return router.createUrlTree([authService.hasRole('ROLE_WORKER') ? '/workers' : '/login']);
+};
+
+export const workerGuard: CanActivateFn = () => {
+  const authService: AuthService = inject(AuthService);
+  const router: Router = inject(Router);
+
+  if (authService.isAuthenticated()
+    && (authService.hasRole('ROLE_WORKER') || authService.hasRole('ROLE_ADMIN'))) {
+    return true;
+  }
+
+  return router.createUrlTree(['/login']);
+};

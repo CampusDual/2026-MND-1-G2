@@ -48,8 +48,30 @@ export interface WorkerRequest {
   serviceRequestId: number;
   cabinNumber: number;
   itemName: string;
+  subcategoryId: number;
   quantity: number | null;
   status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED';
+}
+
+export interface Worker {
+  workerId: number;
+  username: string;
+}
+
+export interface AdminRequest {
+  serviceRequestId: number;
+  cabinNumber: number;
+  categoryName: string;
+  categoryType: 'INCIDENT' | 'SERVICE';
+  itemName: string;
+  description: string;
+  quantity: number | null;
+  preferredDelivery: string | null;
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED';
+  createdAt: string;
+  updatedAt: string;
+  workerId: number | null;
+  workerName: string | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -72,41 +94,51 @@ export class RequestService {
     return this.http.get<ServiceRequest>(`/api/requests/${id}`, { headers: this.headers() });
   }
 
-  getUnassignedWorkerRequests(department: WorkerDepartment): Observable<WorkerRequest[]> {
+  getWorkers(): Observable<Worker[]> {
+    return this.http.get<Worker[]>('/api/workers', { headers: this.headers() });
+  }
+
+  getCurrentWorker(): Observable<Worker> {
+    return this.http.get<Worker>('/api/workers/me', { headers: this.headers() });
+  }
+
+  getAssignedWorkerRequests(department: WorkerDepartment, workerId?: number): Observable<WorkerRequest[]> {
+    const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
     return this.http.get<WorkerRequest[]>(
-      `/api/worker-requests/unassigned?department=${department}`,
+      `/api/worker-requests/assigned?department=${department}${workerQuery}`,
       { headers: this.headers() });
   }
 
-  getAssignedWorkerRequests(department: WorkerDepartment): Observable<WorkerRequest[]> {
+  getResolvedWorkerRequests(department: WorkerDepartment, workerId?: number): Observable<WorkerRequest[]> {
+    const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
     return this.http.get<WorkerRequest[]>(
-      `/api/worker-requests/assigned?department=${department}`,
+      `/api/worker-requests/resolved?department=${department}${workerQuery}`,
       { headers: this.headers() });
   }
 
-  getResolvedWorkerRequests(department: WorkerDepartment): Observable<WorkerRequest[]> {
-    return this.http.get<WorkerRequest[]>(
-      `/api/worker-requests/resolved?department=${department}`,
+  getAdminRequests(): Observable<AdminRequest[]> {
+    return this.http.get<AdminRequest[]>('/api/admin/requests', { headers: this.headers() });
+  }
+
+  assignAdminRequest(requestId: number, workerId: number): Observable<AdminRequest> {
+    return this.http.put<AdminRequest>(
+      `/api/admin/requests/${requestId}/assignment`,
+      { workerId },
       { headers: this.headers() });
   }
 
-  assignWorkerRequest(requestId: number, department: WorkerDepartment): Observable<WorkerRequest> {
+  startWorkerRequest(requestId: number, department: WorkerDepartment, workerId?: number): Observable<WorkerRequest> {
+    const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
     return this.http.post<WorkerRequest>(
-      `/api/worker-requests/${requestId}/assign?department=${department}`,
+      `/api/worker-requests/${requestId}/start?department=${department}${workerQuery}`,
       {},
       { headers: this.headers() });
   }
 
-  startWorkerRequest(requestId: number, department: WorkerDepartment): Observable<WorkerRequest> {
+  resolveWorkerRequest(requestId: number, department: WorkerDepartment, workerId?: number): Observable<WorkerRequest> {
+    const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
     return this.http.post<WorkerRequest>(
-      `/api/worker-requests/${requestId}/start?department=${department}`,
-      {},
-      { headers: this.headers() });
-  }
-
-  resolveWorkerRequest(requestId: number, department: WorkerDepartment): Observable<WorkerRequest> {
-    return this.http.post<WorkerRequest>(
-      `/api/worker-requests/${requestId}/resolve?department=${department}`,
+      `/api/worker-requests/${requestId}/resolve?department=${department}${workerQuery}`,
       {},
       { headers: this.headers() });
   }

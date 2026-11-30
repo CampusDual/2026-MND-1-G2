@@ -5,7 +5,12 @@ import { AuthService } from './auth.service';
 
 export type StockType = 'CONSUMABLE' | 'REUSABLE';
 export type StockStatus = 'CORRECT' | 'REORDER_SOON' | 'REORDER';
-export type StockMovementType = 'STOCK_ENTRY' | 'TO_LAUNDRY' | 'FROM_LAUNDRY' | 'DISPOSAL';
+export type StockMovementType =
+  | 'STOCK_ENTRY'
+  | 'CONSUMPTION'
+  | 'TO_LAUNDRY'
+  | 'FROM_LAUNDRY'
+  | 'DISPOSAL';
 export type StockSourceState = 'WAREHOUSE' | 'LAUNDRY';
 
 export interface StockProduct {
@@ -98,10 +103,80 @@ export class StockService {
     });
   }
 
-  createMovement(productId: number, request: StockMovementCreateRequest): Observable<StockMovement> {
-    return this.http.post<StockMovement>(`/api/stock/${productId}/movements`, request, {
+  createMovement(
+    productId: number,
+    request: StockMovementCreateRequest,
+    workerId?: number
+  ): Observable<StockMovement> {
+    const workerQuery = workerId === undefined ? '' : `?workerId=${workerId}`;
+    return this.http.post<StockMovement>(`/api/stock/${productId}/movements${workerQuery}`, request, {
       headers: this.headers()
     });
+  }
+
+  watchStockUpdates(): Observable<number> {
+    return new Observable<number>((subscriber) => {
+      const controller = new AbortController();
+      const readEvents = async (): Promise<void> => {
+        try {
+          const response = await fetch('/api/stock/events', {
+            headers: { Authorization: this.authService.getAuthHeader() },
+            signal: controller.signal
+          });
+          if (!response.ok) {
+            throw new Error(`El flujo de stock respondió con HTTP ${response.status}.`);
+          }
+          if (!response.body) {
+            throw new Error('El navegador no permite recibir eventos de stock.');
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+          while (!controller.signal.aborted) {
+            const chunk = await reader.read();
+            if (chunk.done) {
+              throw new Error('El flujo de eventos de stock se ha cerrado.');
+            }
+            buffer += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, '\n');
+            let boundary = buffer.indexOf('\n\n');
+            while (boundary >= 0) {
+              this.emitStockEvent(buffer.slice(0, boundary), subscriber);
+              buffer = buffer.slice(boundary + 2);
+              boundary = buffer.indexOf('\n\n');
+            }
+          }
+        } catch (error: unknown) {
+          if (!controller.signal.aborted) {
+            subscriber.error(error instanceof Error ? error : new Error('Error al recibir eventos de stock.'));
+          }
+        }
+      };
+
+      void readEvents();
+      return () => controller.abort();
+    });
+  }
+
+  private emitStockEvent(eventText: string, subscriber: import('rxjs').Subscriber<number>): void {
+    let eventName = '';
+    const dataLines: string[] = [];
+    for (const line of eventText.split('\n')) {
+      if (line.startsWith('event:')) {
+        eventName = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.push(line.slice(5).trim());
+      }
+    }
+    if (eventName !== 'stock-updated') {
+      return;
+    }
+    const productId = Number(dataLines.join('\n'));
+    if (!Number.isSafeInteger(productId) || productId <= 0) {
+      subscriber.error(new Error('El evento de stock recibido no contiene un producto válido.'));
+      return;
+    }
+    subscriber.next(productId);
   }
 
   private headers(): HttpHeaders {

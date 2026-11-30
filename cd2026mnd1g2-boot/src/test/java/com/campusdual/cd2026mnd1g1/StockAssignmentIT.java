@@ -1,6 +1,8 @@
 package com.campusdual.cd2026mnd1g1;
 
+import com.campusdual.cd2026mnd1g1.api.dto.StockMovementCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.service.RequestService;
+import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import com.campusdual.cd2026mnd1g1.model.entity.CabinEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.RequestSubcategoryEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.ServiceRequestEntity;
@@ -12,6 +14,7 @@ import com.campusdual.cd2026mnd1g1.model.repository.RequestSubcategoryRepository
 import com.campusdual.cd2026mnd1g1.model.repository.ServiceRequestRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.StockMovementRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.StockRepository;
+import com.campusdual.cd2026mnd1g1.model.repository.WorkerRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,9 +22,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
 @Transactional
@@ -29,6 +32,9 @@ class StockAssignmentIT {
 
     @Autowired
     private RequestService requestService;
+
+    @Autowired
+    private StockService stockService;
 
     @Autowired
     private RequestSubcategoryRepository subcategoryRepository;
@@ -45,9 +51,13 @@ class StockAssignmentIT {
     @Autowired
     private StockRepository stockRepository;
 
+    @Autowired
+    private WorkerRepository workerRepository;
+
     private RequestSubcategoryEntity serviceSubcategory;
     private RequestSubcategoryEntity incidentSubcategory;
     private CabinEntity cabin;
+    private Long workerId;
 
     @BeforeEach
     void setUp() {
@@ -61,6 +71,7 @@ class StockAssignmentIT {
                 .findFirst()
                 .orElseThrow();
         cabin = cabinRepository.findAll().getFirst();
+        workerId = workerRepository.findByUserUsername("Laura Méndez").orElseThrow().getWorkerId();
 
         StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
                         serviceSubcategory.getSubcategoryId())
@@ -75,16 +86,62 @@ class StockAssignmentIT {
     void assignmentKeepsStockUntilTheConsumableIsDelivered() {
         ServiceRequestEntity request = createRequest(serviceSubcategory, 3);
 
-        requestService.assign(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
+        requestService.assign(request.getServiceRequestId(), workerId);
         assertThat(stockRepository.findBySubcategorySubcategoryId(
                 serviceSubcategory.getSubcategoryId()).orElseThrow().getUds()).isEqualTo(500);
-        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
-        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez");
 
         StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
                         serviceSubcategory.getSubcategoryId())
                 .orElseThrow();
         assertThat(stock.getUds()).isEqualTo(497);
+    }
+
+    @Test
+    void workerTaskQueriesResolveTheAuthenticatedWorkersProfileInsteadOfAcceptingAnotherWorkerId() {
+        ServiceRequestEntity lauraRequest = createRequest(serviceSubcategory, 1);
+        ServiceRequestEntity danielRequest = createRequest(serviceSubcategory, 1);
+        Long danielWorkerId = workerRepository.findByUserUsername("Daniel Rodríguez")
+                .orElseThrow().getWorkerId();
+        requestService.assign(lauraRequest.getServiceRequestId(), workerId);
+        requestService.assign(danielRequest.getServiceRequestId(), danielWorkerId);
+
+        var currentWorker = requestService.findCurrentWorker("Laura Méndez");
+        var lauraTasks = requestService.findAssignedByDepartmentForUser(
+                "HOUSEKEEPING", "Laura Méndez");
+
+        assertThat(currentWorker.workerId()).isEqualTo(workerId);
+        assertThat(lauraTasks).extracting("serviceRequestId")
+                .containsExactly(lauraRequest.getServiceRequestId())
+                .doesNotContain(danielRequest.getServiceRequestId());
+    }
+
+    @Test
+    void explicitConsumptionAndDisposalFulfillTheRequestedQuantityWithoutDoubleConsumption() {
+        ServiceRequestEntity request = createRequest(serviceSubcategory, 10);
+        StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
+                serviceSubcategory.getSubcategoryId()).orElseThrow();
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+
+        stockService.createMovement(stock.getProductId(), movement(
+                "CONSUMPTION", 8, null, null, request.getServiceRequestId()),
+                "Laura Méndez", workerId);
+        stockService.createMovement(stock.getProductId(), movement(
+                "DISPOSAL", 2, "WAREHOUSE", "Deteriorado", request.getServiceRequestId()),
+                "Laura Méndez", workerId);
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(490);
+
+        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez");
+
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(490);
+        assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
+                        stock.getProductId()).stream()
+                .filter(movement -> request.getServiceRequestId().equals(
+                        movement.getServiceRequest() == null ? null
+                                : movement.getServiceRequest().getServiceRequestId())))
+                .hasSize(2);
     }
 
     @Test
@@ -97,11 +154,11 @@ class StockAssignmentIT {
         stockRepository.saveAndFlush(stock);
         ServiceRequestEntity request = createRequest(serviceSubcategory, 3);
 
-        requestService.assign(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
-        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
 
-        assertThatThrownBy(() -> requestService.resolve(
-                        request.getServiceRequestId(), "HOUSEKEEPING", "admin"))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> requestService.resolve(
+                        request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez"))
                 .isInstanceOf(StockInsufficientException.class)
                 .hasMessageContaining("disponibles 2")
                 .hasMessageContaining("solicitadas 3");
@@ -117,7 +174,7 @@ class StockAssignmentIT {
     void assignsIncidentRequestWithoutStockProduct() {
         ServiceRequestEntity request = createRequest(incidentSubcategory, 3);
 
-        requestService.assign(request.getServiceRequestId(), "MANTENIMIENTO", "admin");
+        requestService.assign(request.getServiceRequestId(), workerId);
 
         assertThat(requestRepository.findById(request.getServiceRequestId()).orElseThrow().getStatus())
                 .isEqualTo("ASSIGNED");
@@ -129,26 +186,26 @@ class StockAssignmentIT {
     @Test
     void doesNotDecrementStockWhenAssignmentIsRepeated() {
         ServiceRequestEntity request = createRequest(serviceSubcategory, 3);
-        requestService.assign(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
+        requestService.assign(request.getServiceRequestId(), workerId);
 
-        assertThatThrownBy(() -> requestService.assign(
-                        request.getServiceRequestId(), "HOUSEKEEPING", "admin"))
-                .isInstanceOf(RequestConflictException.class);
+        requestService.assign(request.getServiceRequestId(), workerId);
 
         assertThat(stockRepository.findBySubcategorySubcategoryId(
                         serviceSubcategory.getSubcategoryId()).orElseThrow().getUds())
-                .isEqualTo(500);
+                        .isEqualTo(500);
+        assertThat(requestRepository.findById(request.getServiceRequestId()).orElseThrow()
+                        .getStatusHistory()).hasSize(1);
     }
 
     @Test
     void doesNotConsumeTwiceWhenAResolvedRequestIsRepeated() {
         ServiceRequestEntity request = createRequest(serviceSubcategory, 3);
-        requestService.assign(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
-        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
-        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez");
 
-        assertThatThrownBy(() -> requestService.resolve(
-                request.getServiceRequestId(), "HOUSEKEEPING", "admin"))
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> requestService.resolve(
+                request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez"))
                 .isInstanceOf(RequestConflictException.class);
         assertThat(stockRepository.findBySubcategorySubcategoryId(
                 serviceSubcategory.getSubcategoryId()).orElseThrow().getUds()).isEqualTo(497);
@@ -166,9 +223,9 @@ class StockAssignmentIT {
         assertThat(stock.getStockType()).isEqualTo("REUSABLE");
         ServiceRequestEntity request = createRequest(reusableSubcategory, 2);
 
-        requestService.assign(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
-        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
-        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", "admin");
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez");
 
         assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(500);
         assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
@@ -191,5 +248,15 @@ class StockAssignmentIT {
         request.setCreatedAt(now);
         request.setUpdatedAt(now);
         return requestRepository.saveAndFlush(request);
+    }
+
+    private StockMovementCreateRequestDto movement(
+            String type,
+            int quantity,
+            String source,
+            String reason,
+            Long serviceRequestId) {
+        return new StockMovementCreateRequestDto(
+                type, quantity, source, reason, UUID.randomUUID().toString(), serviceRequestId);
     }
 }

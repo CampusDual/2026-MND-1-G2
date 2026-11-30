@@ -23,6 +23,14 @@ public interface UserService {
     UserDto findById(Long id);
 
     /**
+     * Recupera un usuario por su nombre de acceso.
+     *
+     * @param username nombre de usuario autenticado
+     * @return usuario encontrado
+     */
+    UserDto findByUsername(String username);
+
+    /**
      * Crea un nuevo usuario en el sistema.
      *
      * @param userRequest datos de alta del usuario
@@ -46,4 +54,3 @@ public interface UserService {
      */
     void delete(Long id);
 }
-

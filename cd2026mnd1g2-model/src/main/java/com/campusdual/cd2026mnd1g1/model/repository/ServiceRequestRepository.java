@@ -17,22 +17,6 @@ public interface ServiceRequestRepository extends JpaRepository<ServiceRequestEn
 
     @Query("""
             SELECT request FROM ServiceRequestEntity request
-            WHERE request.status = 'PENDING'
-              AND request.worker IS NULL
-              AND (
-                    (:department = 'HOUSEKEEPING'
-                     AND (request.category.type = 'SERVICE'
-                          OR (request.category.type = 'INCIDENT' AND request.category.name = 'Limpieza')))
-                 OR (:department = 'MANTENIMIENTO'
-                     AND request.category.type = 'INCIDENT'
-                     AND request.category.name <> 'Limpieza')
-              )
-            ORDER BY request.createdAt DESC
-            """)
-    List<ServiceRequestEntity> findUnassignedByDepartment(@Param("department") String department);
-
-    @Query("""
-            SELECT request FROM ServiceRequestEntity request
             WHERE request.worker.workerId = :workerId
               AND request.status IN ('ASSIGNED', 'IN_PROGRESS')
               AND (

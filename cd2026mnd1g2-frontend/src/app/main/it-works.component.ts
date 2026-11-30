@@ -106,6 +106,10 @@ export class ItWorksComponent {
     this.router.navigate(['/workers']);
   }
 
+  goToAdmin(): void {
+    this.router.navigate(['/admin']);
+  }
+
   goToStock(): void {
     this.router.navigate(['/stock']);
   }

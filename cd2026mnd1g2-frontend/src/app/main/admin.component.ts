@@ -1,0 +1,135 @@
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
+import { AuthService } from '../core/auth.service';
+import { AdminRequest, RequestService, Worker } from '../core/request.service';
+
+/**
+ * Panel para asignar solicitudes existentes y revisar su estado.
+ */
+@Component({
+  selector: 'app-admin',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './admin.component.html',
+  styleUrl: './admin.component.scss'
+})
+export class AdminComponent implements OnInit {
+  requests: AdminRequest[] = [];
+  workers: Worker[] = [];
+  workerSelections: Record<number, number | null> = {};
+  savingRequests: Record<number, boolean> = {};
+  isLoading = false;
+  errorMessage = '';
+  successMessage = '';
+
+  constructor(
+    private readonly authService: AuthService,
+    private readonly requestService: RequestService,
+    private readonly router: Router
+  ) {}
+
+  ngOnInit(): void {
+    this.loadData();
+  }
+
+  get unassignedRequests(): AdminRequest[] {
+    return this.requests.filter((request) => request.workerId === null);
+  }
+
+  get assignedRequests(): AdminRequest[] {
+    return this.requests.filter((request) => request.workerId !== null);
+  }
+
+  loadData(): void {
+    this.isLoading = true;
+    this.errorMessage = '';
+    forkJoin({
+      requests: this.requestService.getAdminRequests(),
+      workers: this.requestService.getWorkers()
+    }).subscribe({
+      next: (data) => {
+        this.requests = data.requests;
+        this.workers = data.workers;
+        for (const request of this.requests) {
+          this.workerSelections[request.serviceRequestId] = request.workerId;
+        }
+        this.isLoading = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se han podido cargar las tareas del administrador.');
+        this.isLoading = false;
+      }
+    });
+  }
+
+  assign(request: AdminRequest): void {
+    const workerId = this.workerSelections[request.serviceRequestId];
+    if (workerId === null || workerId === undefined || request.status === 'RESOLVED'
+      || this.savingRequests[request.serviceRequestId]) {
+      return;
+    }
+
+    this.savingRequests[request.serviceRequestId] = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.requestService.assignAdminRequest(request.serviceRequestId, workerId).subscribe({
+      next: (updatedRequest: AdminRequest) => {
+        this.savingRequests[request.serviceRequestId] = false;
+        this.successMessage = `Tarea ${updatedRequest.serviceRequestId} asignada a ${updatedRequest.workerName}.`;
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.savingRequests[request.serviceRequestId] = false;
+        this.errorMessage = this.readError(error, 'No se ha podido asignar la tarea.');
+      }
+    });
+  }
+
+  canAssign(request: AdminRequest): boolean {
+    const selectedWorkerId = this.workerSelections[request.serviceRequestId];
+    return request.status !== 'RESOLVED'
+      && selectedWorkerId !== null
+      && selectedWorkerId !== undefined
+      && selectedWorkerId !== request.workerId
+      && !this.savingRequests[request.serviceRequestId];
+  }
+
+  statusLabel(status: string): string {
+    const labels: Record<string, string> = {
+      PENDING: 'Pendiente de asignación',
+      ASSIGNED: 'Pendiente',
+      IN_PROGRESS: 'En curso',
+      RESOLVED: 'Finalizada'
+    };
+    return labels[status] ?? status;
+  }
+
+  typeLabel(type: string): string {
+    return type === 'SERVICE' ? 'Servicio' : 'Incidencia';
+  }
+
+  goToCustomer(): void {
+    this.router.navigate(['/it-works']);
+  }
+
+  goToWorkers(): void {
+    this.router.navigate(['/workers']);
+  }
+
+  goToStock(): void {
+    this.router.navigate(['/stock']);
+  }
+
+  logout(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
+  }
+
+  private readError(error: HttpErrorResponse, fallback: string): string {
+    return typeof error.error?.message === 'string' ? error.error.message : fallback;
+  }
+}

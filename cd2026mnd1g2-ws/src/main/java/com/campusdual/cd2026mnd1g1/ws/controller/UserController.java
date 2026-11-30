@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.security.Principal;
 
 @Validated
 @RestController
@@ -36,6 +37,7 @@ public class UserController {
      * @return lista de usuarios
      */
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<UserDto>> getAll() {
         return ResponseEntity.ok(this.userService.findAll());
     }
@@ -47,8 +49,20 @@ public class UserController {
      * @return usuario encontrado
      */
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<UserDto> getById(@PathVariable Long id) {
         return ResponseEntity.ok(this.userService.findById(id));
+    }
+
+    /**
+     * Recupera el perfil del usuario autenticado y sus roles.
+     *
+     * @param principal usuario autenticado
+     * @return perfil del usuario
+     */
+    @GetMapping("/me")
+    public ResponseEntity<UserDto> getCurrentUser(Principal principal) {
+        return ResponseEntity.ok(this.userService.findByUsername(principal.getName()));
     }
 
     /**
@@ -90,4 +104,3 @@ public class UserController {
         return ResponseEntity.noContent().build();
     }
 }
-

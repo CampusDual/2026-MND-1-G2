@@ -1,5 +1,9 @@
 # cd2026mnd1g2 (guía rápida)
 
+## Plan aplicado
+
+Plan aprobado el 30-11-2026: reutilizar `USERS`, `WORKERS`, `SERVICE_REQUESTS.WORKER_ID`, `ROLES` y `USER_ROLES`; asignar tareas desde un panel protegido por `ROLE_ADMIN`; conservar las acciones de trabajadores eliminando únicamente la autoasignación; y sustituir el polling de stock por eventos SSE emitidos tras confirmar la transacción. No se han añadido tablas.
+
 Este proyecto es una base completa con **backend Java (Spring Boot)**, **frontend Angular** y **base de datos**.  
 La idea es que puedas arrancarlo, probarlo y entender la estructura sin necesitar experiencia avanzada.
 
@@ -115,6 +119,19 @@ Notas útiles:
 En el arranque se crea un usuario admin:
 - usuario: `admin`
 - contraseña: `admin1234`
+
+La migración `V11__SeedDemoWorkers` crea de forma idempotente estas cuentas de demostración:
+- `Laura Méndez` / `worker1234`
+- `Daniel Rodríguez` / `worker1234`
+- `Sofía Castro` / `worker1234`
+
+Los nombres completos son sus nombres de usuario, ya que el esquema actual no almacena un nombre visible independiente. Las contraseñas se persisten con BCrypt. Solo el administrador puede asignar o reasignar solicitudes.
+
+Al iniciar sesión, cada trabajador accede únicamente a Trabajadores y Stock; su perfil y sus tareas se identifican a partir del usuario autenticado. El administrador mantiene acceso a Cliente, Trabajadores, Stock y su panel, y puede seleccionar cualquier trabajador para consultar sus tareas.
+
+La pestaña Stock recibe cambios mediante Server-Sent Events después de confirmar operaciones de inventario; no realiza consultas periódicas.
+
+En una tarea consumible, el trabajador puede registrar por separado las unidades entregadas/consumidas y las desechadas. La suma debe coincidir con la cantidad solicitada para finalizar la tarea; si no se registran movimientos explícitos, se conserva el descuento automático existente.
 
 
 1. Arranca backend en modo `v`.

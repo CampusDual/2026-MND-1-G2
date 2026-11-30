@@ -9,24 +9,41 @@ import com.campusdual.cd2026mnd1g1.api.dto.StockUpdateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.security.Principal;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/stock")
+@PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
 public class StockController {
     private final StockService stockService;
+    private final StockEventController stockEventController;
 
-    public StockController(StockService stockService) {
+    public StockController(StockService stockService, StockEventController stockEventController) {
         this.stockService = stockService;
+        this.stockEventController = stockEventController;
+    }
+
+    /**
+     * Abre un flujo SSE con eventos de cambios persistidos de stock.
+     *
+     * @return flujo de eventos de inventario
+     */
+    @GetMapping("/events")
+    public SseEmitter stockEvents() {
+        return stockEventController.subscribe();
     }
 
     /**
@@ -80,9 +97,14 @@ public class StockController {
     public ResponseEntity<StockMovementDto> createMovement(
             @PathVariable Long productId,
             @RequestBody StockMovementCreateRequestDto request,
-            Principal principal) {
+            @RequestParam(required = false) Long workerId,
+            Principal principal,
+            Authentication authentication) {
+        Long movementWorkerId = authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))
+                ? workerId : null;
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(stockService.createMovement(productId, request, principal.getName()));
+                .body(stockService.createMovement(productId, request, principal.getName(), movementWorkerId));
     }
 
     /**

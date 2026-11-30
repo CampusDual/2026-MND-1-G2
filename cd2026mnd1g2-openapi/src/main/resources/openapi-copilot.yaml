@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: >
     Especificacion OpenAPI mantenida manualmente para el dominio actual de gestion
-    de usuarios.
+    de solicitudes, trabajadores, stock y usuarios.
 servers:
   - url: http://localhost:8080
 security:
@@ -12,11 +12,17 @@ security:
 tags:
   - name: Users
     description: Operaciones de gestion de usuarios.
+  - name: Workers
+    description: Consultas y avance de tareas de trabajadores.
+  - name: Administration
+    description: Asignacion y seguimiento administrativo de solicitudes.
+  - name: Stock
+    description: Inventario y movimientos persistidos.
 paths:
   /api/users:
     get:
       tags: [Users]
-      summary: Lista todos los usuarios
+      summary: Lista todos los usuarios (solo ROLE_ADMIN)
       operationId: listUsers
       responses:
         '200':
@@ -74,6 +80,19 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/users/me:
+    get:
+      tags: [Users]
+      summary: Devuelve el perfil y roles del usuario autenticado
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Perfil autenticado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
   /api/users/{id}:
     parameters:
       - in: path
@@ -169,6 +188,7 @@ paths:
     get:
       tags: [Requests]
       summary: Consulta las categorías activas del catálogo
+      description: Solo ROLE_ADMIN; los trabajadores no pueden acceder a la pestaña Cliente.
       parameters:
         - in: query
           name: type
@@ -187,11 +207,13 @@ paths:
                   $ref: '#/components/schemas/RequestCategoryDto'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/categories/{categoryId}/subcategories:
     get:
       tags: [Requests]
       summary: Consulta las subcategorías de una categoría
+      description: Solo ROLE_ADMIN.
       parameters:
         - in: path
           name: categoryId
@@ -208,11 +230,13 @@ paths:
                   $ref: '#/components/schemas/RequestSubcategoryDto'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/requests:
     get:
       tags: [Requests]
       summary: Lista las solicitudes del camarote ficticio
+      description: Solo ROLE_ADMIN.
       responses:
         '200':
           description: Solicitudes
@@ -222,10 +246,12 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/ServiceRequestDto' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
     post:
       tags: [Requests]
       summary: Crea una incidencia o solicitud
+      description: Solo ROLE_ADMIN.
       requestBody:
         required: true
         content:
@@ -239,16 +265,18 @@ paths:
               schema: { $ref: '#/components/schemas/ServiceRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/requests/{id}:
     get:
       tags: [Requests]
       summary: Consulta el detalle de una solicitud
+      description: Solo ROLE_ADMIN.
       parameters:
         - in: path
           name: id
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema: { type: integer, format: int64, minimum: 0 }
       responses:
         '200':
           description: Detalle de solicitud
@@ -256,40 +284,97 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ServiceRequestDto' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalServerError' }
-  /api/worker-requests/unassigned:
+  /api/workers:
     get:
       tags: [Workers]
-      summary: Lista solicitudes pendientes sin asignar por departamento
-      parameters:
-        - in: query
-          name: department
-          required: true
-          schema:
-            type: string
-            enum: [HOUSEKEEPING, MANTENIMIENTO]
+      summary: Lista los trabajadores registrados
+      description: Solo ROLE_ADMIN; devuelve los trabajadores que puede consultar desde el panel de tareas.
       responses:
         '200':
-          description: Solicitudes pendientes sin asignar
+          description: Trabajadores disponibles
           content:
             application/json:
               schema:
                 type: array
-                items: { $ref: '#/components/schemas/WorkerRequestDto' }
+                items: { $ref: '#/components/schemas/WorkerDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/workers/me:
+    get:
+      tags: [Workers]
+      summary: Consulta el perfil de trabajador de la sesión autenticada
+      description: Solo ROLE_WORKER. El perfil se resuelve desde el usuario autenticado; no acepta un ID de trabajador.
+      responses:
+        '200':
+          description: Perfil asociado al usuario autenticado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkerDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/requests:
+    get:
+      tags: [Administration]
+      summary: Lista solicitudes y asignaciones
+      description: Requiere ROLE_ADMIN. Devuelve los registros existentes de SERVICE_REQUESTS.
+      responses:
+        '200':
+          description: Solicitudes ordenadas por fecha de creacion
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AdminRequestDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/requests/{id}/assignment:
+    put:
+      tags: [Administration]
+      summary: Asigna o reasigna una solicitud
+      description: Solo ROLE_ADMIN. Las solicitudes finalizadas no se reasignan; una reasignacion mantiene el estado e historial.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, format: int64, minimum: 0 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkerAssignmentDto' }
+      responses:
+        '200':
+          description: Solicitud asignada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/worker-requests/assigned:
     get:
       tags: [Workers]
-      summary: Lista las solicitudes asignadas al trabajador autenticado
+      summary: Lista las solicitudes asignadas al trabajador autenticado o seleccionado por el administrador
+      description: ROLE_WORKER siempre consulta sus propias tareas; ROLE_ADMIN puede indicar workerId para consultar un trabajador.
       parameters:
         - in: query
           name: department
           required: true
           schema: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+        - in: query
+          name: workerId
+          required: false
+          schema: { type: integer, format: int64, minimum: 1 }
       responses:
         '200':
           description: Solicitudes asignadas o en curso
@@ -300,17 +385,23 @@ paths:
                 items: { $ref: '#/components/schemas/WorkerRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/worker-requests/resolved:
     get:
       tags: [Workers]
-      summary: Lista las solicitudes finalizadas del trabajador autenticado
+      summary: Lista las solicitudes finalizadas del trabajador autenticado o seleccionado por el administrador
+      description: ROLE_WORKER siempre consulta sus propias tareas; ROLE_ADMIN puede indicar workerId para consultar un trabajador.
       parameters:
         - in: query
           name: department
           required: true
           schema: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+        - in: query
+          name: workerId
+          required: false
+          schema: { type: integer, format: int64, minimum: 1 }
       responses:
         '200':
           description: Solicitudes finalizadas
@@ -321,49 +412,27 @@ paths:
                 items: { $ref: '#/components/schemas/WorkerRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalServerError' }
-  /api/worker-requests/{id}/assign:
-    post:
-      tags: [Workers]
-      summary: Asigna una solicitud al trabajador autenticado
-      parameters:
-        - in: path
-          name: id
-          required: true
-          schema: { type: integer, format: int64, minimum: 1 }
-        - in: query
-          name: department
-          required: true
-          schema: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
-      responses:
-        '200':
-          description: Solicitud asignada
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/WorkerRequestDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409':
-          description: Solicitud ya asignada o stock insuficiente.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/worker-requests/{id}/start:
     post:
       tags: [Workers]
       summary: Inicia una solicitud asignada
+      description: ROLE_WORKER inicia tareas propias; ROLE_ADMIN debe indicar el workerId seleccionado.
       parameters:
         - in: path
           name: id
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema: { type: integer, format: int64, minimum: 0 }
         - in: query
           name: department
           required: true
           schema: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+        - in: query
+          name: workerId
+          required: false
+          schema: { type: integer, format: int64, minimum: 1 }
       responses:
         '200':
           description: Solicitud en curso
@@ -372,6 +441,7 @@ paths:
               schema: { $ref: '#/components/schemas/WorkerRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -379,16 +449,20 @@ paths:
     post:
       tags: [Workers]
       summary: Finaliza una solicitud en curso
-      description: Al resolver una solicitud vinculada a un consumible, descuenta su cantidad una sola vez; los reutilizables se gestionan mediante movimientos explícitos.
+      description: ROLE_WORKER finaliza tareas propias; ROLE_ADMIN debe indicar workerId. Al resolver una solicitud vinculada a un consumible, se conserva la lógica de inventario actual.
       parameters:
         - in: path
           name: id
           required: true
-          schema: { type: integer, format: int64, minimum: 1 }
+          schema: { type: integer, format: int64, minimum: 0 }
         - in: query
           name: department
           required: true
           schema: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+        - in: query
+          name: workerId
+          required: false
+          schema: { type: integer, format: int64, minimum: 1 }
       responses:
         '200':
           description: Solicitud finalizada
@@ -397,6 +471,7 @@ paths:
               schema: { $ref: '#/components/schemas/WorkerRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalServerError' }
@@ -438,6 +513,21 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/stock/events:
+    get:
+      tags: [Stock]
+      summary: Recibe notificaciones SSE de cambios confirmados de stock
+      description: El evento stock-updated incluye el identificador del producto. No utiliza polling.
+      responses:
+        '200':
+          description: Flujo de eventos de stock
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: "event: stock-updated\ndata: 12\n\n"
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/stock/{productId}:
     parameters:
@@ -502,9 +592,20 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
     post:
       tags: [Stock]
-      summary: Registra una entrada, movimiento de lavandería o desecho
+      summary: Registra una entrada, consumo, movimiento de lavandería o desecho
       operationId: createStockMovement
-      description: Puede asociarse a una tarea de Housekeeping en curso para registrar al trabajador responsable.
+      description: >
+        Puede asociarse a una tarea de Housekeeping en curso para registrar al trabajador responsable.
+        El consumo y el desecho de productos consumibles deben corresponder a la subcategoría de la tarea
+        y su suma no puede superar la cantidad solicitada. Si se registran movimientos explícitos, su
+        suma debe coincidir con dicha cantidad antes de finalizar la tarea; sin ellos se conserva el
+        descuento automático existente al finalizar.
+      parameters:
+        - in: query
+          name: workerId
+          required: false
+          description: Obligatorio si serviceRequestId identifica una tarea activa asignada.
+          schema: { type: integer, format: int64, minimum: 1 }
       requestBody:
         required: true
         content:
@@ -635,12 +736,12 @@ components:
       type: object
       required: [movementType, quantity, idempotencyKey]
       properties:
-        movementType: { type: string, enum: [STOCK_ENTRY, TO_LAUNDRY, FROM_LAUNDRY, DISPOSAL] }
+        movementType: { type: string, enum: [STOCK_ENTRY, CONSUMPTION, TO_LAUNDRY, FROM_LAUNDRY, DISPOSAL] }
         quantity: { type: integer, minimum: 1 }
         sourceState: { type: string, enum: [WAREHOUSE, LAUNDRY], nullable: true }
         reason: { type: string, minLength: 1, maxLength: 255, nullable: true }
         idempotencyKey: { type: string, minLength: 1, maxLength: 160 }
-        serviceRequestId: { type: integer, format: int64, minimum: 1, nullable: true }
+        serviceRequestId: { type: integer, format: int64, minimum: 0, nullable: true }
     StockMovementDto:
       type: object
       required:
@@ -668,20 +769,58 @@ components:
         createdAt: { type: string, format: date-time }
         actorUsername: { type: string, minLength: 1, maxLength: 120 }
         workerId: { type: integer, format: int64, minimum: 1, nullable: true }
-        serviceRequestId: { type: integer, format: int64, minimum: 1, nullable: true }
+        serviceRequestId: { type: integer, format: int64, minimum: 0, nullable: true }
         previousWarehouse: { type: integer, minimum: 0 }
         previousLaundry: { type: integer, minimum: 0 }
         previousTotal: { type: integer, minimum: 0 }
         nextWarehouse: { type: integer, minimum: 0 }
         nextLaundry: { type: integer, minimum: 0 }
         nextTotal: { type: integer, minimum: 0 }
+    WorkerDto:
+      type: object
+      required: [workerId, username]
+      properties:
+        workerId: { type: integer, format: int64, minimum: 1 }
+        username: { type: string, minLength: 1, maxLength: 80 }
+    WorkerAssignmentDto:
+      type: object
+      required: [workerId]
+      properties:
+        workerId: { type: integer, format: int64, minimum: 1 }
+    AdminRequestDto:
+      type: object
+      required:
+        - serviceRequestId
+        - cabinNumber
+        - categoryName
+        - categoryType
+        - itemName
+        - description
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        serviceRequestId: { type: integer, format: int64, minimum: 0 }
+        cabinNumber: { type: integer, minimum: 1 }
+        categoryName: { type: string }
+        categoryType: { type: string, enum: [INCIDENT, SERVICE] }
+        itemName: { type: string }
+        description: { type: string }
+        quantity: { type: integer, minimum: 1, nullable: true }
+        preferredDelivery: { type: string, maxLength: 40, nullable: true }
+        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, RESOLVED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        workerId: { type: integer, format: int64, minimum: 1, nullable: true }
+        workerName: { type: string, nullable: true }
     WorkerRequestDto:
       type: object
-      required: [serviceRequestId, cabinNumber, itemName, status]
+      required: [serviceRequestId, cabinNumber, itemName, subcategoryId, status]
       properties:
-        serviceRequestId: { type: integer, format: int64, minimum: 1 }
+        serviceRequestId: { type: integer, format: int64, minimum: 0 }
         cabinNumber: { type: integer, minimum: 1 }
         itemName: { type: string, minLength: 1 }
+        subcategoryId: { type: integer, format: int64, minimum: 1 }
         quantity: { type: integer, minimum: 1, nullable: true }
         status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, RESOLVED] }
     UserDto:

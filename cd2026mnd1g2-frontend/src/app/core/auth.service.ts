@@ -2,20 +2,32 @@ import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http
 import { Injectable, signal } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
 
+export interface AuthenticatedUser {
+  id: number;
+  username: string;
+  enabled: boolean;
+  roles: string[];
+}
+
 /**
  * Servicio de autenticación mínimo con Basic Auth contra el backend.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly usersPath: string = '/api/users';
+  private readonly usersPath: string = '/api/users/me';
   private readonly authenticatedSignal = signal<boolean>(false);
   private readonly authHeaderSignal = signal<string>('');
   private readonly errorMessageSignal = signal<string>('');
+  private readonly userSignal = signal<AuthenticatedUser | null>(null);
 
   constructor(private readonly http: HttpClient) {}
 
   isAuthenticated(): boolean {
     return this.authenticatedSignal();
+  }
+
+  hasRole(role: string): boolean {
+    return this.userSignal()?.roles.includes(role) ?? false;
   }
 
   getErrorMessage(): string {
@@ -37,9 +49,10 @@ export class AuthService {
 
     this.errorMessageSignal.set('');
 
-    return this.http.get<unknown[]>(this.usersPath, { headers }).pipe(
-      map(() => {
+    return this.http.get<AuthenticatedUser>(this.usersPath, { headers }).pipe(
+      map((user: AuthenticatedUser) => {
         this.authHeaderSignal.set(authHeader);
+        this.userSignal.set(user);
         this.authenticatedSignal.set(true);
         return true;
       }),
@@ -60,6 +73,7 @@ export class AuthService {
   logout(): void {
     this.authHeaderSignal.set('');
     this.authenticatedSignal.set(false);
+    this.userSignal.set(null);
     this.errorMessageSignal.set('');
   }
 

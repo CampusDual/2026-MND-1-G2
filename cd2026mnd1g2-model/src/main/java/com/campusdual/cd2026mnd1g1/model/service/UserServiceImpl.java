@@ -51,6 +51,17 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public UserDto findByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("El nombre de usuario es obligatorio");
+        }
+        UserEntity userEntity = this.userRepository.findByUsername(username)
+                .orElseThrow(() -> new UserNotFoundException(username));
+        return mapToDto(userEntity);
+    }
+
+    @Override
     public UserDto create(UserUpsertRequestDto userRequest) {
         validateRequest(userRequest);
         String normalizedUsername = normalizeUsername(userRequest.getUsername());
@@ -159,4 +170,3 @@ public class UserServiceImpl implements UserService {
         return normalizedRole;
     }
 }
-

@@ -6,6 +6,7 @@ import com.campusdual.cd2026mnd1g1.api.dto.StockMovementDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockProductDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockSummaryDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockUpdateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.event.StockUpdatedEvent;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import com.campusdual.cd2026mnd1g1.model.entity.RequestSubcategoryEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.ServiceRequestEntity;
@@ -24,6 +25,7 @@ import com.campusdual.cd2026mnd1g1.model.repository.StockRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.WorkerRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -51,18 +53,27 @@ public class StockServiceImpl implements StockService {
     private final RequestSubcategoryRepository subcategoryRepository;
     private final WorkerRepository workerRepository;
     private final ServiceRequestRepository requestRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public StockServiceImpl(
             StockRepository stockRepository,
             StockMovementRepository movementRepository,
             RequestSubcategoryRepository subcategoryRepository,
             WorkerRepository workerRepository,
-            ServiceRequestRepository requestRepository) {
+            ServiceRequestRepository requestRepository,
+            ApplicationEventPublisher eventPublisher) {
         this.stockRepository = stockRepository;
         this.movementRepository = movementRepository;
         this.subcategoryRepository = subcategoryRepository;
         this.workerRepository = workerRepository;
         this.requestRepository = requestRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    private void requireConsumable(StockEntity product) {
+        if (!CONSUMABLE.equals(product.getStockType())) {
+            throw new RequestConflictException("Esta operación solo está disponible para productos consumibles");
+        }
     }
 
     /** Devuelve el inventario activo y sus contadores calculados desde las cantidades actuales. */
@@ -130,6 +141,7 @@ public class StockServiceImpl implements StockService {
                     findWorker(actorUsername), null, creationKey,
                     0, 0, 0, initialUnits, 0, initialUnits);
         }
+        publishStockUpdate(product.getProductId());
         return mapProduct(product);
     }
 
@@ -149,7 +161,9 @@ public class StockServiceImpl implements StockService {
         product.setNormalizedName(normalizeName(name));
         product.setDescription(normalizeDescription(request.description()));
         product.setMinimumStock(minimumStock);
-        return mapProduct(stockRepository.save(product));
+        StockEntity updatedProduct = stockRepository.save(product);
+        publishStockUpdate(updatedProduct.getProductId());
+        return mapProduct(updatedProduct);
     }
 
     /** Consulta los movimientos históricos de un producto, incluidos los productos desactivados. */
@@ -168,7 +182,8 @@ public class StockServiceImpl implements StockService {
     public StockMovementDto createMovement(
             Long productId,
             StockMovementCreateRequestDto request,
-            String actorUsername) {
+            String actorUsername,
+            Long workerId) {
         validateActor(actorUsername);
         validateMovementRequest(request);
         StockMovementEntity previousAttempt = movementRepository
@@ -178,7 +193,7 @@ public class StockServiceImpl implements StockService {
             return mapMovement(previousAttempt);
         }
 
-        WorkerEntity worker = findWorker(actorUsername);
+        WorkerEntity worker = workerId == null ? findWorker(actorUsername) : findWorker(workerId);
         ServiceRequestEntity serviceRequest = null;
         if (request.serviceRequestId() != null) {
             serviceRequest = validateWorkerTask(request.serviceRequestId(), worker);
@@ -192,6 +207,7 @@ public class StockServiceImpl implements StockService {
             validateDuplicateAttempt(previousAttempt, productId, request);
             return mapMovement(previousAttempt);
         }
+        validateTaskFulfillmentMovement(serviceRequest, product, request);
 
         int previousWarehouse = product.getWarehouseUnits();
         int previousLaundry = product.getLaundryUnits();
@@ -207,6 +223,12 @@ public class StockServiceImpl implements StockService {
                 nextWarehouse = addUnits(previousWarehouse, quantity);
                 nextTotal = addUnits(previousTotal, quantity);
             }
+            case CONSUMPTION -> {
+                requireConsumable(product);
+                requireAvailable(product, previousWarehouse, quantity);
+                nextWarehouse -= quantity;
+                nextTotal -= quantity;
+            }
             case TO_LAUNDRY -> {
                 requireReusable(product);
                 requireAvailable(product, previousWarehouse, quantity);
@@ -220,13 +242,15 @@ public class StockServiceImpl implements StockService {
                 nextWarehouse = addUnits(previousWarehouse, quantity);
             }
             case DISPOSAL -> {
-                requireReusable(product);
                 if (WAREHOUSE.equals(request.sourceState())) {
                     requireAvailable(product, previousWarehouse, quantity);
                     nextWarehouse -= quantity;
-                } else {
+                } else if (REUSABLE.equals(product.getStockType())) {
                     requireAvailable(product, previousLaundry, quantity);
                     nextLaundry -= quantity;
+                } else {
+                    throw new RequestConflictException(
+                            "Los productos consumibles solo pueden desecharse desde el almacén");
                 }
                 nextTotal -= quantity;
             }
@@ -241,6 +265,7 @@ public class StockServiceImpl implements StockService {
                 request.sourceState(), request.reason(), actorUsername, worker, serviceRequest,
                 request.idempotencyKey(), previousWarehouse, previousLaundry, previousTotal,
                 nextWarehouse, nextLaundry, nextTotal);
+        publishStockUpdate(product.getProductId());
         return mapMovement(movement);
     }
 
@@ -250,7 +275,8 @@ public class StockServiceImpl implements StockService {
             Long subcategoryId,
             Integer quantity,
             Long serviceRequestId,
-            String actorUsername) {
+            String actorUsername,
+            Long workerId) {
         if (quantity == null || quantity < 1) {
             return;
         }
@@ -260,8 +286,12 @@ public class StockServiceImpl implements StockService {
         if (product == null || !CONSUMABLE.equals(product.getStockType())) {
             return;
         }
-        if (movementRepository.findByServiceRequestServiceRequestIdAndMovementType(
-                serviceRequestId, CONSUMPTION).isPresent()) {
+        long explicitlyProcessed = findTaskFulfillmentQuantity(serviceRequestId, product.getProductId());
+        if (explicitlyProcessed > 0) {
+            if (explicitlyProcessed != quantity) {
+                throw new RequestConflictException(
+                        "Registra el consumo y desecho de todas las unidades antes de finalizar la solicitud");
+            }
             return;
         }
         int available = product.getUds();
@@ -273,9 +303,10 @@ public class StockServiceImpl implements StockService {
         product.setWarehouseUnits(next);
         stockRepository.save(product);
         saveMovement(product, CONSUMPTION, quantity, null, null, actorUsername,
-                findWorker(actorUsername), requestRepository.getReferenceById(serviceRequestId),
+                findWorker(workerId), requestRepository.getReferenceById(serviceRequestId),
                 "request-consumption-" + serviceRequestId,
                 available, 0, available, next, 0, next);
+        publishStockUpdate(product.getProductId());
     }
 
     /** Verifica que una subcategoría exista y pertenezca a una categoría de servicio. */
@@ -392,7 +423,7 @@ public class StockServiceImpl implements StockService {
             throw new IllegalArgumentException("Los datos del movimiento son obligatorios");
         }
         String type = request.movementType();
-        if (!STOCK_ENTRY.equals(type) && !TO_LAUNDRY.equals(type)
+        if (!STOCK_ENTRY.equals(type) && !CONSUMPTION.equals(type) && !TO_LAUNDRY.equals(type)
                 && !FROM_LAUNDRY.equals(type) && !DISPOSAL.equals(type)) {
             throw new IllegalArgumentException("Tipo de movimiento no permitido");
         }
@@ -405,9 +436,56 @@ public class StockServiceImpl implements StockService {
                 throw new IllegalArgumentException("Indica si las unidades proceden del almacén o lavandería");
             }
             requiredText(request.reason(), "Indica el motivo del desecho");
+        } else if (CONSUMPTION.equals(type)) {
+            if (request.serviceRequestId() == null) {
+                throw new IllegalArgumentException("El consumo debe asociarse a una solicitud de servicio");
+            }
+            if (request.sourceState() != null || request.reason() != null) {
+                throw new IllegalArgumentException("El consumo no admite procedencia ni motivo");
+            }
         } else if (request.sourceState() != null || request.reason() != null) {
             throw new IllegalArgumentException("El motivo y el estado de origen solo aplican al desecho");
         }
+    }
+
+    private void validateTaskFulfillmentMovement(
+            ServiceRequestEntity serviceRequest,
+            StockEntity product,
+            StockMovementCreateRequestDto movement) {
+        if (serviceRequest == null) {
+            return;
+        }
+        boolean consumableFulfillment = CONSUMPTION.equals(movement.movementType())
+                || (DISPOSAL.equals(movement.movementType())
+                && CONSUMABLE.equals(product.getStockType()));
+        if (!consumableFulfillment) {
+            return;
+        }
+        if (product.getSubcategory() == null
+                || !Objects.equals(
+                        product.getSubcategory().getSubcategoryId(),
+                        serviceRequest.getSubcategory().getSubcategoryId())) {
+            throw new RequestConflictException(
+                    "El producto consumible no corresponde a la subcategoría de la solicitud");
+        }
+        Integer requestedQuantity = serviceRequest.getQuantity();
+        if (requestedQuantity != null) {
+            long alreadyProcessed = findTaskFulfillmentQuantity(
+                    serviceRequest.getServiceRequestId(), product.getProductId());
+            if (alreadyProcessed + movement.quantity() > requestedQuantity) {
+                throw new RequestConflictException(
+                        "El consumo y desecho no pueden superar la cantidad solicitada");
+            }
+        }
+    }
+
+    private long findTaskFulfillmentQuantity(Long serviceRequestId, Long productId) {
+        return movementRepository.findAllByServiceRequestServiceRequestId(serviceRequestId).stream()
+                .filter(movement -> Objects.equals(movement.getProduct().getProductId(), productId))
+                .filter(movement -> CONSUMPTION.equals(movement.getMovementType())
+                        || DISPOSAL.equals(movement.getMovementType()))
+                .mapToLong(StockMovementEntity::getQuantity)
+                .sum();
     }
 
     private void validateDuplicateAttempt(
@@ -449,6 +527,24 @@ public class StockServiceImpl implements StockService {
 
     private WorkerEntity findWorker(String username) {
         return workerRepository.findByUserUsername(username).orElse(null);
+    }
+
+    private WorkerEntity findWorker(Long workerId) {
+        if (workerId == null || workerId <= 0) {
+            throw new IllegalArgumentException("Selecciona un trabajador válido");
+        }
+        WorkerEntity worker = workerRepository.findById(workerId)
+                .orElseThrow(() -> new WorkerNotFoundException(workerId.toString()));
+        boolean workerRole = worker.getUser().getRoles().stream()
+                .anyMatch(role -> "ROLE_WORKER".equals(role.getName()));
+        if (!workerRole) {
+            throw new WorkerNotFoundException(workerId.toString());
+        }
+        return worker;
+    }
+
+    private void publishStockUpdate(Long productId) {
+        eventPublisher.publishEvent(new StockUpdatedEvent(productId));
     }
 
     private void requireReusable(StockEntity product) {

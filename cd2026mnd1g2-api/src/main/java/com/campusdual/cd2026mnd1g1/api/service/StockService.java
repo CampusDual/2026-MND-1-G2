@@ -22,13 +22,22 @@ public interface StockService {
     StockMovementDto createMovement(
             Long productId,
             StockMovementCreateRequestDto request,
-            String actorUsername);
+            String actorUsername,
+            Long workerId);
+
+    default StockMovementDto createMovement(
+            Long productId,
+            StockMovementCreateRequestDto request,
+            String actorUsername) {
+        return createMovement(productId, request, actorUsername, null);
+    }
 
     void recordRequestConsumption(
             Long subcategoryId,
             Integer quantity,
             Long serviceRequestId,
-            String actorUsername);
+            String actorUsername,
+            Long workerId);
 
     void validateSubcategory(Long subcategoryId);
 }

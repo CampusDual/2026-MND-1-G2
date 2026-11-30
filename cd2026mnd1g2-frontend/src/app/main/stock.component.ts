@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { interval, Subscription } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { RequestCategory, RequestService, RequestSubcategory } from '../core/request.service';
 import {
@@ -26,6 +26,7 @@ import {
   styleUrl: './stock.component.scss'
 })
 export class StockComponent implements OnInit, OnDestroy {
+  readonly isAdmin: boolean;
   products: StockProduct[] = [];
   summary: StockSummary | null = null;
   subcategories: RequestSubcategory[] = [];
@@ -50,7 +51,7 @@ export class StockComponent implements OnInit, OnDestroy {
   formDescription = '';
   formSubcategoryId: number | null = null;
   entryQuantity = 1;
-  private readonly refreshSubscription: Subscription;
+  private stockUpdatesSubscription: Subscription | null = null;
 
   constructor(
     private readonly stockService: StockService,
@@ -58,24 +59,27 @@ export class StockComponent implements OnInit, OnDestroy {
     private readonly authService: AuthService,
     private readonly router: Router
   ) {
-    this.refreshSubscription = interval(15000).subscribe(() => {
-      if (this.isLoading || this.isSaving || this.isRegisteringEntry) {
-        return;
-      }
-      this.loadStock();
-      if (this.selectedProduct) {
-        this.loadMovements(this.selectedProduct.productId);
-      }
-    });
+    this.isAdmin = this.authService.hasRole('ROLE_ADMIN');
   }
 
   ngOnInit(): void {
     this.loadStock();
     this.loadServiceSubcategories();
+    this.stockUpdatesSubscription = this.stockService.watchStockUpdates().subscribe({
+      next: () => {
+        this.loadStock();
+        if (this.selectedProduct) {
+          this.loadMovements(this.selectedProduct.productId);
+        }
+      },
+      error: (error: Error) => {
+        this.errorMessage = error.message || 'Se ha perdido la conexión de actualización del stock.';
+      }
+    });
   }
 
   ngOnDestroy(): void {
-    this.refreshSubscription.unsubscribe();
+    this.stockUpdatesSubscription?.unsubscribe();
   }
 
   get filteredProducts(): StockProduct[] {
@@ -242,6 +246,18 @@ export class StockComponent implements OnInit, OnDestroy {
 
   backToWorkers(): void {
     this.router.navigate(['/workers']);
+  }
+
+  goToCustomer(): void {
+    if (this.isAdmin) {
+      this.router.navigate(['/it-works']);
+    }
+  }
+
+  goToAdmin(): void {
+    if (this.isAdmin) {
+      this.router.navigate(['/admin']);
+    }
   }
 
   logout(): void {

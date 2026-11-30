@@ -2,9 +2,11 @@ package com.campusdual.cd2026mnd1g1.api.service;
 
 import com.campusdual.cd2026mnd1g1.api.dto.RequestCategoryDto;
 import com.campusdual.cd2026mnd1g1.api.dto.RequestSubcategoryDto;
+import com.campusdual.cd2026mnd1g1.api.dto.AdminRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.ServiceRequestCreateDto;
 import com.campusdual.cd2026mnd1g1.api.dto.ServiceRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.WorkerRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.WorkerDto;
 
 import java.util.List;
 
@@ -20,15 +22,27 @@ public interface RequestService {
 
     ServiceRequestDto findById(Long id);
 
-    List<WorkerRequestDto> findUnassignedByDepartment(String department);
+    List<WorkerDto> findWorkers();
 
-    List<WorkerRequestDto> findAssignedByDepartment(String department, String username);
+    WorkerDto findCurrentWorker(String username);
 
-    List<WorkerRequestDto> findResolvedByDepartment(String department, String username);
+    List<WorkerRequestDto> findAssignedByDepartment(String department, Long workerId);
 
-    WorkerRequestDto assign(Long requestId, String department, String username);
+    List<WorkerRequestDto> findAssignedByDepartmentForUser(String department, String username);
 
-    WorkerRequestDto start(Long requestId, String department, String username);
+    List<WorkerRequestDto> findResolvedByDepartment(String department, Long workerId);
 
-    WorkerRequestDto resolve(Long requestId, String department, String username);
+    List<WorkerRequestDto> findResolvedByDepartmentForUser(String department, String username);
+
+    List<AdminRequestDto> findAllForAdmin();
+
+    AdminRequestDto assign(Long requestId, Long workerId);
+
+    WorkerRequestDto start(Long requestId, String department, Long workerId);
+
+    WorkerRequestDto startForUser(Long requestId, String department, String username);
+
+    WorkerRequestDto resolve(Long requestId, String department, Long workerId, String username);
+
+    WorkerRequestDto resolveForUser(Long requestId, String department, String username);
 }

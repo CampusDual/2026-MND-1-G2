@@ -4,6 +4,8 @@ import com.campusdual.cd2026mnd1g1.api.dto.*;
 import com.campusdual.cd2026mnd1g1.api.service.RequestService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 import java.util.List;
@@ -14,79 +16,102 @@ public class RequestController {
     private final RequestService requestService;
     public RequestController(RequestService requestService) { this.requestService = requestService; }
     @GetMapping("/categories")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<RequestCategoryDto>> categories(@RequestParam String type) {
         return ResponseEntity.ok(requestService.findCategories(type));
     }
     @GetMapping("/categories/{categoryId}/subcategories")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<RequestSubcategoryDto>> subcategories(@PathVariable Long categoryId) {
         return ResponseEntity.ok(requestService.findSubcategories(categoryId));
     }
     @PostMapping("/requests")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ServiceRequestDto> create(@RequestBody ServiceRequestCreateDto request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(requestService.create(request));
     }
     @GetMapping("/requests")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<ServiceRequestDto>> findAll() {
         return ResponseEntity.ok(requestService.findAll());
     }
     @GetMapping("/requests/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ServiceRequestDto> findById(@PathVariable Long id) {
         return ResponseEntity.ok(requestService.findById(id));
     }
 
-    /**
-     * Recupera solicitudes pendientes sin asignar de un departamento.
-     *
-     * @param department departamento seleccionado
-     * @return solicitudes pendientes
-     */
-    @GetMapping("/worker-requests/unassigned")
-    public ResponseEntity<List<WorkerRequestDto>> findUnassigned(@RequestParam String department) {
-        return ResponseEntity.ok(requestService.findUnassignedByDepartment(department));
+    /** Devuelve la lista de trabajadores disponibles para la pantalla de tareas. */
+    @GetMapping("/workers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<WorkerDto>> findWorkers() {
+        return ResponseEntity.ok(requestService.findWorkers());
+    }
+
+    /** Devuelve exclusivamente el perfil de trabajador asociado a la sesión autenticada. */
+    @GetMapping("/workers/me")
+    @PreAuthorize("hasRole('WORKER')")
+    public ResponseEntity<WorkerDto> findCurrentWorker(Principal principal) {
+        return ResponseEntity.ok(requestService.findCurrentWorker(principal.getName()));
+    }
+
+    /** Devuelve las solicitudes para que el administrador las asigne o reasigne. */
+    @GetMapping("/admin/requests")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<AdminRequestDto>> findAdminRequests() {
+        return ResponseEntity.ok(requestService.findAllForAdmin());
+    }
+
+    /** Asigna o reasigna una solicitud existente a un trabajador. */
+    @PutMapping("/admin/requests/{id}/assignment")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<AdminRequestDto> assign(
+            @PathVariable Long id,
+            @RequestBody WorkerAssignmentDto assignment) {
+        if (assignment == null) {
+            throw new IllegalArgumentException("Debes seleccionar un trabajador");
+        }
+        return ResponseEntity.ok(requestService.assign(id, assignment.workerId()));
     }
 
     /**
-     * Recupera las solicitudes asignadas o en curso del trabajador autenticado.
+     * Recupera las solicitudes asignadas o en curso del trabajador seleccionado.
      *
      * @param department departamento seleccionado
-     * @param principal usuario autenticado
+     * @param workerId trabajador seleccionado
      * @return solicitudes asignadas
      */
     @GetMapping("/worker-requests/assigned")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<List<WorkerRequestDto>> findAssigned(
             @RequestParam String department,
-            Principal principal) {
-        return ResponseEntity.ok(requestService.findAssignedByDepartment(department, principal.getName()));
+            @RequestParam(required = false) Long workerId,
+            Authentication authentication) {
+        if (isAdmin(authentication)) {
+            return ResponseEntity.ok(requestService.findAssignedByDepartment(department, requireWorkerId(workerId)));
+        }
+        return ResponseEntity.ok(requestService.findAssignedByDepartmentForUser(
+                department, authentication.getName()));
     }
 
     /**
-     * Recupera las solicitudes finalizadas del trabajador autenticado.
+     * Recupera las solicitudes finalizadas del trabajador seleccionado.
      *
      * @param department departamento seleccionado
-     * @param principal usuario autenticado
+     * @param workerId trabajador seleccionado
      * @return solicitudes finalizadas
      */
     @GetMapping("/worker-requests/resolved")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<List<WorkerRequestDto>> findResolved(
             @RequestParam String department,
-            Principal principal) {
-        return ResponseEntity.ok(requestService.findResolvedByDepartment(department, principal.getName()));
-    }
-
-    /**
-     * Asigna una solicitud al trabajador autenticado.
-     *
-     * @param id identificador de la solicitud
-     * @param department departamento seleccionado
-     * @param principal usuario autenticado
-     * @return solicitud asignada
-     */
-    @PostMapping("/worker-requests/{id}/assign")
-    public ResponseEntity<WorkerRequestDto> assign(
-            @PathVariable Long id,
-            @RequestParam String department,
-            Principal principal) {
-        return ResponseEntity.ok(requestService.assign(id, department, principal.getName()));
+            @RequestParam(required = false) Long workerId,
+            Authentication authentication) {
+        if (isAdmin(authentication)) {
+            return ResponseEntity.ok(requestService.findResolvedByDepartment(department, requireWorkerId(workerId)));
+        }
+        return ResponseEntity.ok(requestService.findResolvedByDepartmentForUser(
+                department, authentication.getName()));
     }
 
     /**
@@ -94,15 +119,20 @@ public class RequestController {
      *
      * @param id identificador de la solicitud
      * @param department departamento seleccionado
-     * @param principal usuario autenticado
+     * @param workerId trabajador seleccionado
      * @return solicitud iniciada
      */
     @PostMapping("/worker-requests/{id}/start")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<WorkerRequestDto> start(
             @PathVariable Long id,
             @RequestParam String department,
-            Principal principal) {
-        return ResponseEntity.ok(requestService.start(id, department, principal.getName()));
+            @RequestParam(required = false) Long workerId,
+            Authentication authentication) {
+        if (isAdmin(authentication)) {
+            return ResponseEntity.ok(requestService.start(id, department, requireWorkerId(workerId)));
+        }
+        return ResponseEntity.ok(requestService.startForUser(id, department, authentication.getName()));
     }
 
     /**
@@ -110,14 +140,34 @@ public class RequestController {
      *
      * @param id identificador de la solicitud
      * @param department departamento seleccionado
+     * @param workerId trabajador seleccionado
      * @param principal usuario autenticado
      * @return solicitud finalizada
      */
     @PostMapping("/worker-requests/{id}/resolve")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<WorkerRequestDto> resolve(
             @PathVariable Long id,
             @RequestParam String department,
-            Principal principal) {
-        return ResponseEntity.ok(requestService.resolve(id, department, principal.getName()));
+            @RequestParam(required = false) Long workerId,
+            Authentication authentication) {
+        if (isAdmin(authentication)) {
+            Long selectedWorkerId = requireWorkerId(workerId);
+            return ResponseEntity.ok(requestService.resolve(
+                    id, department, selectedWorkerId, authentication.getName()));
+        }
+        return ResponseEntity.ok(requestService.resolveForUser(id, department, authentication.getName()));
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
+    private Long requireWorkerId(Long workerId) {
+        if (workerId == null || workerId <= 0) {
+            throw new IllegalArgumentException("Selecciona un trabajador válido");
+        }
+        return workerId;
     }
 }

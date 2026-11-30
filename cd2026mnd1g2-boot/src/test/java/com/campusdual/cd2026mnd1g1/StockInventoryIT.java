@@ -154,7 +154,7 @@ class StockInventoryIT {
                 .findFirst()
                 .orElseThrow();
         CabinEntity cabin = cabinRepository.findAll().getFirst();
-        var worker = workerRepository.findByUserUsername("admin").orElseThrow();
+        var worker = workerRepository.findByUserUsername("Laura Méndez").orElseThrow();
         LocalDateTime now = LocalDateTime.now();
         ServiceRequestEntity request = new ServiceRequestEntity();
         request.setCabin(cabin);
@@ -169,9 +169,13 @@ class StockInventoryIT {
         StockProductDto product = createProduct("REUSABLE", 30, 5);
 
         stockService.createMovement(product.productId(),
-                movement("TO_LAUNDRY", 5, null, null, persistedRequest.getServiceRequestId()), "admin");
+                movement("TO_LAUNDRY", 5, null, null, persistedRequest.getServiceRequestId()),
+                "Laura Méndez",
+                worker.getWorkerId());
         stockService.createMovement(product.productId(),
-                movement("DISPOSAL", 1, "LAUNDRY", "Perdido", persistedRequest.getServiceRequestId()), "admin");
+                movement("DISPOSAL", 1, "LAUNDRY", "Perdido", persistedRequest.getServiceRequestId()),
+                "Laura Méndez",
+                worker.getWorkerId());
 
         var stored = stockRepository.findById(product.productId()).orElseThrow();
         assertThat(stored.getWarehouseUnits()).isEqualTo(25);
@@ -185,7 +189,7 @@ class StockInventoryIT {
                 .toList();
         assertThat(taskMovements).hasSize(2);
         assertThat(taskMovements).allSatisfy(movement -> {
-            assertThat(movement.getActorUsername()).isEqualTo("admin");
+            assertThat(movement.getActorUsername()).isEqualTo("Laura Méndez");
             assertThat(movement.getWorker().getWorkerId()).isEqualTo(worker.getWorkerId());
         });
     }
