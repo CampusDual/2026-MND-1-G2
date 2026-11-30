@@ -152,7 +152,7 @@ public class RequestController {
      * @param id identificador de la solicitud
      * @param department departamento seleccionado
      * @param workerId trabajador seleccionado
-     * @param principal usuario autenticado
+     * @param authentication usuario autenticado
      * @return solicitud finalizada
      */
     @PostMapping("/worker-requests/{id}/resolve")
