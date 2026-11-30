@@ -25,6 +25,11 @@ export interface StockProduct {
   status: StockStatus;
   subcategoryId: number | null;
   subcategoryName: string | null;
+  subcategoryIds: number[];
+  laundryPendingUnits: number;
+  laundryWashingUnits: number;
+  laundryCleanUnits: number;
+  inUseUnits: number;
   active: boolean;
 }
 
@@ -43,6 +48,7 @@ export interface StockCreateRequest {
   minimumStock: number;
   description: string | null;
   subcategoryId: number | null;
+  subcategoryIds: number[];
   idempotencyKey: string;
 }
 
@@ -50,6 +56,7 @@ export interface StockUpdateRequest {
   name: string;
   description: string | null;
   minimumStock: number;
+  subcategoryIds: number[];
 }
 
 export interface StockMovementCreateRequest {
@@ -95,6 +102,18 @@ export class StockService {
 
   updateProduct(productId: number, request: StockUpdateRequest): Observable<StockProduct> {
     return this.http.put<StockProduct>(`/api/stock/${productId}`, request, { headers: this.headers() });
+  }
+
+  moveLaundry(productId: number, fromState: 'PENDING' | 'WASHING' | 'CLEAN',
+               toState: 'WASHING' | 'CLEAN' | 'WAREHOUSE', quantity: number): Observable<StockProduct> {
+    return this.http.post<StockProduct>('/api/stock/laundry/move', {
+      productId,
+      fromState,
+      toState,
+      quantity,
+      idempotencyKey: crypto.randomUUID(),
+      reason: null
+    }, { headers: this.headers() });
   }
 
   getMovements(productId: number): Observable<StockMovement[]> {

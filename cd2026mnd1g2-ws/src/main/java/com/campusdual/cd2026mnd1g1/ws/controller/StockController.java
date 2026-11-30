@@ -6,6 +6,7 @@ import com.campusdual.cd2026mnd1g1.api.dto.StockMovementDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockProductDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockSummaryDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockUpdateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.LaundryMoveDto;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +45,14 @@ public class StockController {
     @GetMapping("/events")
     public SseEmitter stockEvents() {
         return stockEventController.subscribe();
+    }
+
+    @PostMapping("/laundry/move")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
+    public ResponseEntity<StockProductDto> moveLaundry(
+            @RequestBody LaundryMoveDto request,
+            Principal principal) {
+        return ResponseEntity.ok(stockService.moveLaundry(request, principal.getName()));
     }
 
     /**

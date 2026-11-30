@@ -8,6 +8,7 @@
       <button type="button" class="header-link" (click)="goToWorkers()">Trabajadores</button>
       <button type="button" class="header-link" (click)="goToCustomer()">Cliente</button>
       <button type="button" class="header-link" (click)="goToStock()">Stock</button>
+      <button type="button" class="header-link" (click)="goToLaundry()">Lavandería</button>
       <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
     </nav>
   </header>
@@ -18,14 +19,33 @@
         <h1>Gestión de trabajadores</h1>
         <p>Asigna las solicitudes pendientes y consulta las tareas en curso o finalizadas.</p>
       </div>
-      <button type="button" class="refresh-button" (click)="loadData()" [disabled]="isLoading">
-        Actualizar
-      </button>
+      <div>
+        <button type="button" class="refresh-button" (click)="openWorkerForm()">Nuevo trabajador</button>
+        <button type="button" class="refresh-button" (click)="loadData()" [disabled]="isLoading">Actualizar</button>
+      </div>
     </div>
 
     @if (errorMessage) { <p class="message error-message" role="alert">{{ errorMessage }}</p> }
     @if (successMessage) { <p class="message success-message" role="status">{{ successMessage }}</p> }
     @if (isLoading) { <p class="loading">Cargando solicitudes...</p> }
+
+    @if (showWorkerForm) {
+      <section class="request-section">
+        <h2>Nuevo trabajador</h2>
+        <div class="assignment-controls">
+          <label><span>Nombre</span><input [(ngModel)]="workerName" name="workerName"></label>
+          <label><span>Contraseña</span><input type="password" [(ngModel)]="workerPassword" name="workerPassword"></label>
+          <label>
+            <span>Departamento</span>
+            <select [(ngModel)]="workerDepartment" name="workerDepartment">
+              <option value="HOUSEKEEPING">Housekeeping</option>
+              <option value="MANTENIMIENTO">Mantenimiento</option>
+            </select>
+          </label>
+          <button type="button" class="assign-button" [disabled]="isCreatingWorker" (click)="createWorker()">Crear trabajador</button>
+        </div>
+      </section>
+    }
 
     <section class="request-section">
       <h2>Sin asignar <span>{{ unassignedRequests.length }}</span></h2>
@@ -46,6 +66,7 @@
               <div><dt>Cantidad</dt><dd>{{ request.quantity ?? 'No indicada' }}</dd></div>
               <div><dt>Entrega preferida</dt><dd>{{ request.preferredDelivery ?? 'No indicada' }}</dd></div>
               <div><dt>Estado</dt><dd><span class="status status-pending">{{ statusLabel(request.status) }}</span></dd></div>
+              <div><dt>Prioridad</dt><dd>{{ request.priority }}</dd></div>
             </dl>
             <div class="assignment-controls">
               <label>
@@ -54,7 +75,7 @@
                   name="worker-{{ request.serviceRequestId }}">
                   <option [ngValue]="null">Selecciona un trabajador</option>
                   @for (worker of workers; track worker.workerId) {
-                    <option [ngValue]="worker.workerId">{{ worker.username }}</option>
+                    <option [ngValue]="worker.workerId">{{ worker.username }} · {{ worker.department }}</option>
                   }
                 </select>
               </label>
@@ -87,6 +108,14 @@
               <div><dt>Estado</dt><dd><span class="status" [class.status-progress]="request.status === 'IN_PROGRESS'"
                 [class.status-done]="request.status === 'RESOLVED'">{{ statusLabel(request.status) }}</span></dd></div>
               <div><dt>Trabajador actual</dt><dd>{{ request.workerName }}</dd></div>
+              <div><dt>Prioridad</dt><dd>
+                <select [ngModel]="request.priority" (ngModelChange)="setPriority(request, $event)">
+                  <option value="URGENTE">Urgente</option>
+                  <option value="ALTA">Alta</option>
+                  <option value="NORMAL">Normal</option>
+                  <option value="BAJA">Baja</option>
+                </select>
+              </dd></div>
             </dl>
             @if (request.status !== 'RESOLVED') {
               <div class="assignment-controls">

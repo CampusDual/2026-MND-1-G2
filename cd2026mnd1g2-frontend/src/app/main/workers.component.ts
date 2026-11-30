@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { RequestService, Worker, WorkerDepartment, WorkerRequest } from '../core/request.service';
+import { RequestCategory, RequestService, TaskResolution, Worker, WorkerDepartment, WorkerRequest } from '../core/request.service';
 import {
   StockMovementType,
   StockProduct,
@@ -43,6 +43,16 @@ export class WorkersComponent implements OnInit {
   inventorySuccess: Record<number, string> = {};
   isLoading = false;
   errorMessage = '';
+  incidentCategories: RequestCategory[] = [];
+  showIncidentForm = false;
+  incidentCategoryId: number | null = null;
+  incidentSubcategoryId: number | null = null;
+  incidentDescription = '';
+  attemptReason: Record<number, string> = {};
+  attemptComment: Record<number, string> = {};
+  deliveredQuantities: Record<number, number> = {};
+  laundryQuantities: Record<number, Record<number, number>> = {};
+  disposalQuantities: Record<number, Record<number, number>> = {};
 
   constructor(
     private readonly authService: AuthService,
@@ -64,10 +74,21 @@ export class WorkersComponent implements OnInit {
     }
 
     this.requestService.getCurrentWorker().subscribe({
-      next: (worker: Worker) => this.selectedWorkerId = worker.workerId,
+      next: (worker: Worker) => {
+        this.selectedWorkerId = worker.workerId;
+        this.department = worker.department;
+        this.loadRequests();
+        if (worker.department === 'HOUSEKEEPING') {
+          this.loadInventoryProducts();
+        }
+      },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se ha podido identificar al trabajador autenticado.');
       }
+    });
+    this.requestService.getCategories('INCIDENT').subscribe({
+      next: (categories) => this.incidentCategories = categories,
+      error: () => this.errorMessage = 'No se han podido cargar las categorías de incidencia.'
     });
   }
 
@@ -79,8 +100,13 @@ export class WorkersComponent implements OnInit {
     this.pending = [];
     this.inProgress = [];
     this.resolved = [];
+    const worker = this.workers.find((item) => item.workerId === workerId);
+    this.department = worker?.department ?? null;
     if (this.department) {
       this.loadRequests();
+      if (this.department === 'HOUSEKEEPING') {
+        this.loadInventoryProducts();
+      }
     }
   }
 
@@ -118,6 +144,14 @@ export class WorkersComponent implements OnInit {
         this.pending = lists.active.filter((request) => request.status === 'ASSIGNED');
         this.inProgress = lists.active.filter((request) => request.status === 'IN_PROGRESS');
         this.resolved = lists.resolved;
+        for (const request of this.inProgress) {
+          this.laundryQuantities[request.serviceRequestId] ??= {};
+          this.disposalQuantities[request.serviceRequestId] ??= {};
+          for (const product of request.products) {
+            this.laundryQuantities[request.serviceRequestId][product.productId] ??= 0;
+            this.disposalQuantities[request.serviceRequestId][product.productId] ??= 0;
+          }
+        }
         this.isLoading = false;
       },
       error: () => {
@@ -147,9 +181,21 @@ export class WorkersComponent implements OnInit {
     if (!this.department || this.selectedWorkerId === null) {
       return;
     }
+    const delivered = this.deliveredQuantities[request.serviceRequestId]
+      ?? request.quantity ?? null;
+    const resolution: TaskResolution = {
+      deliveredQuantity: delivered,
+      idempotencyKey: crypto.randomUUID(),
+      products: request.products.map((product) => ({
+        productId: product.productId,
+        laundryQuantity: this.laundryQuantities[request.serviceRequestId]?.[product.productId] ?? 0,
+        disposalQuantity: this.disposalQuantities[request.serviceRequestId]?.[product.productId] ?? 0
+      }))
+    };
     this.requestService.resolveWorkerRequest(
       request.serviceRequestId,
       this.department,
+      resolution,
       this.isAdmin ? this.selectedWorkerId : undefined
     ).subscribe({
       next: () => this.loadRequests(),
@@ -239,17 +285,66 @@ export class WorkersComponent implements OnInit {
     });
   }
 
+  reportIncident(): void {
+    if (this.incidentCategoryId === null || this.incidentSubcategoryId === null) {
+      this.errorMessage = 'Selecciona tipo y ubicación de la incidencia.';
+      return;
+    }
+    this.requestService.reportIncident({
+      categoryId: this.incidentCategoryId,
+      subcategoryId: this.incidentSubcategoryId,
+      quantity: null,
+      preferredDelivery: this.incidentDescription.trim() || null
+    }).subscribe({
+      next: () => {
+        this.showIncidentForm = false;
+        this.incidentDescription = '';
+        this.loadRequests();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido registrar la incidencia.');
+      }
+    });
+  }
+
+  registerAttempt(request: WorkerRequest): void {
+    if (!this.department) {
+      return;
+    }
+    const reason = this.attemptReason[request.serviceRequestId]?.trim();
+    if (!reason) {
+      this.errorMessage = 'Indica el motivo por el que no se pudo completar.';
+      return;
+    }
+    this.requestService.registerAttempt(request.serviceRequestId, this.department, {
+      reason,
+      comment: this.attemptComment[request.serviceRequestId]?.trim() || null,
+      resolved: false,
+      idempotencyKey: crypto.randomUUID()
+    }, this.isAdmin ? this.selectedWorkerId ?? undefined : undefined).subscribe({
+      next: () => this.loadRequests(),
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido registrar el intento.');
+      }
+    });
+  }
+
   statusLabel(status: string): string {
     const labels: Record<string, string> = {
       PENDING: 'Pendiente',
       ASSIGNED: 'Asignada',
       IN_PROGRESS: 'En curso',
+      PARTIAL: 'Resuelta parcialmente',
+      CANNOT_COMPLETE: 'No se pudo completar',
       RESOLVED: 'Finalizada'
     };
     return labels[status] ?? status;
   }
 
   backToDepartments(): void {
+    if (!this.isAdmin) {
+      return;
+    }
     this.department = null;
     this.pending = [];
     this.inProgress = [];
@@ -272,6 +367,12 @@ export class WorkersComponent implements OnInit {
 
   goToStock(): void {
     this.router.navigate(['/stock']);
+  }
+
+  goToLaundry(): void {
+    if (this.isAdmin || this.department === 'HOUSEKEEPING') {
+      this.router.navigate(['/laundry']);
+    }
   }
 
   logout(): void {

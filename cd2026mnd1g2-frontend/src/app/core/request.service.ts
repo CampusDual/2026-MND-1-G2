@@ -29,7 +29,7 @@ export interface ServiceRequest {
   subcategory: RequestSubcategory;
   quantity: number | null;
   preferredDelivery: string | null;
-  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED';
   createdAt: string;
   updatedAt: string;
   statusHistory: { previousStatus: string | null; newStatus: string; changedAt: string }[];
@@ -50,12 +50,25 @@ export interface WorkerRequest {
   itemName: string;
   subcategoryId: number;
   quantity: number | null;
-  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED';
+  deliveredQuantity: number | null;
+  priority: string;
+  attemptCount: number;
+  cannotCompleteReason: string | null;
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED';
+  products: WorkerTaskProduct[];
+}
+
+export interface WorkerTaskProduct {
+  productId: number;
+  name: string;
+  stockType: 'CONSUMABLE' | 'REUSABLE';
+  quantity: number;
 }
 
 export interface Worker {
   workerId: number;
   username: string;
+  department: WorkerDepartment;
 }
 
 export interface AdminRequest {
@@ -72,6 +85,30 @@ export interface AdminRequest {
   updatedAt: string;
   workerId: number | null;
   workerName: string | null;
+  priority: string;
+  automaticPriority: string;
+  priorityManuallyChanged: boolean;
+  attemptCount: number;
+  deliveredQuantity: number | null;
+}
+
+export interface TaskProductDestination {
+  productId: number;
+  laundryQuantity: number;
+  disposalQuantity: number;
+}
+
+export interface TaskResolution {
+  deliveredQuantity: number | null;
+  products: TaskProductDestination[];
+  idempotencyKey: string;
+}
+
+export interface TaskAttempt {
+  reason: string;
+  comment: string | null;
+  resolved: boolean;
+  idempotencyKey: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -86,6 +123,10 @@ export class RequestService {
     return this.http.post<ServiceRequest>('/api/requests', request, { headers: this.headers() });
   }
 
+  reportIncident(request: ServiceRequestCreate): Observable<ServiceRequest> {
+    return this.http.post<ServiceRequest>('/api/incidents', request, { headers: this.headers() });
+  }
+
   getRequests(): Observable<ServiceRequest[]> {
     return this.http.get<ServiceRequest[]>('/api/requests', { headers: this.headers() });
   }
@@ -96,6 +137,10 @@ export class RequestService {
 
   getWorkers(): Observable<Worker[]> {
     return this.http.get<Worker[]>('/api/workers', { headers: this.headers() });
+  }
+
+  createWorker(name: string, password: string, department: WorkerDepartment): Observable<Worker> {
+    return this.http.post<Worker>('/api/workers', { name, password, department }, { headers: this.headers() });
   }
 
   getCurrentWorker(): Observable<Worker> {
@@ -135,10 +180,27 @@ export class RequestService {
       { headers: this.headers() });
   }
 
-  resolveWorkerRequest(requestId: number, department: WorkerDepartment, workerId?: number): Observable<WorkerRequest> {
+  resolveWorkerRequest(requestId: number, department: WorkerDepartment,
+                       resolution: TaskResolution, workerId?: number): Observable<WorkerRequest> {
     const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
     return this.http.post<WorkerRequest>(
       `/api/worker-requests/${requestId}/resolve?department=${department}${workerQuery}`,
+      resolution,
+      { headers: this.headers() });
+  }
+
+  registerAttempt(requestId: number, department: WorkerDepartment,
+                  attempt: TaskAttempt, workerId?: number): Observable<WorkerRequest> {
+    const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
+    return this.http.post<WorkerRequest>(
+      `/api/worker-requests/${requestId}/attempt?department=${department}${workerQuery}`,
+      attempt,
+      { headers: this.headers() });
+  }
+
+  setPriority(requestId: number, priority: string): Observable<AdminRequest> {
+    return this.http.put<AdminRequest>(
+      `/api/admin/requests/${requestId}/priority?priority=${priority}`,
       {},
       { headers: this.headers() });
   }

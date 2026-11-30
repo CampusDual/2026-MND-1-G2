@@ -25,6 +25,11 @@ export class AdminComponent implements OnInit {
   isLoading = false;
   errorMessage = '';
   successMessage = '';
+  showWorkerForm = false;
+  workerName = '';
+  workerPassword = '';
+  workerDepartment: 'HOUSEKEEPING' | 'MANTENIMIENTO' = 'HOUSEKEEPING';
+  isCreatingWorker = false;
 
   constructor(
     private readonly authService: AuthService,
@@ -112,6 +117,43 @@ export class AdminComponent implements OnInit {
     return type === 'SERVICE' ? 'Servicio' : 'Incidencia';
   }
 
+  openWorkerForm(): void {
+    this.showWorkerForm = true;
+    this.workerName = '';
+    this.workerPassword = '';
+    this.workerDepartment = 'HOUSEKEEPING';
+  }
+
+  createWorker(): void {
+    if (!this.workerName.trim() || this.workerPassword.length < 8) {
+      this.errorMessage = 'Indica nombre y una contraseña de al menos 8 caracteres.';
+      return;
+    }
+    this.isCreatingWorker = true;
+    this.requestService.createWorker(
+      this.workerName.trim(), this.workerPassword, this.workerDepartment).subscribe({
+      next: () => {
+        this.isCreatingWorker = false;
+        this.showWorkerForm = false;
+        this.successMessage = 'Trabajador creado correctamente.';
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isCreatingWorker = false;
+        this.errorMessage = this.readError(error, 'No se ha podido crear el trabajador.');
+      }
+    });
+  }
+
+  setPriority(request: AdminRequest, priority: string): void {
+    this.requestService.setPriority(request.serviceRequestId, priority).subscribe({
+      next: () => this.loadData(),
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido cambiar la prioridad.');
+      }
+    });
+  }
+
   goToCustomer(): void {
     this.router.navigate(['/it-works']);
   }
@@ -122,6 +164,10 @@ export class AdminComponent implements OnInit {
 
   goToStock(): void {
     this.router.navigate(['/stock']);
+  }
+
+  goToLaundry(): void {
+    this.router.navigate(['/laundry']);
   }
 
   logout(): void {

@@ -15,5 +15,10 @@ public record AdminRequestDto(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         Long workerId,
-        String workerName) {
+        String workerName,
+        String priority,
+        String automaticPriority,
+        Boolean priorityManuallyChanged,
+        Integer attemptCount,
+        Integer deliveredQuantity) {
 }

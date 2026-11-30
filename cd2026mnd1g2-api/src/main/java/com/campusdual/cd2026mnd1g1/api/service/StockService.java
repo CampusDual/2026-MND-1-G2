@@ -6,6 +6,7 @@ import com.campusdual.cd2026mnd1g1.api.dto.StockUpdateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockProductDto;
+import com.campusdual.cd2026mnd1g1.api.dto.LaundryMoveDto;
 
 import java.util.List;
 
@@ -40,4 +41,6 @@ public interface StockService {
             Long workerId);
 
     void validateSubcategory(Long subcategoryId);
+
+    StockProductDto moveLaundry(LaundryMoveDto request, String actorUsername);
 }

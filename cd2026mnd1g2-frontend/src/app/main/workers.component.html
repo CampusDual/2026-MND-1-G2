@@ -10,6 +10,9 @@
         <button type="button" class="header-link" (click)="goToAdmin()">Administrador</button>
       }
       <button type="button" class="header-link" (click)="goToStock()">Stock</button>
+      @if (isAdmin || department === 'HOUSEKEEPING') {
+        <button type="button" class="header-link" (click)="goToLaundry()">Lavandería</button>
+      }
       <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
     </nav>
   </header>
@@ -34,41 +37,50 @@
 
   @if (!department) {
     <section class="department-selection">
-      <h1>{{ selectedWorkerId === null ? (isAdmin ? 'Selecciona un trabajador y departamento' : 'Identificando trabajador...') : 'Selecciona tu departamento' }}</h1>
-      <div class="department-grid">
-        <article class="department-card housekeeping">
-          <span class="department-icon">H</span>
-          <h2>HOUSEKEEPING</h2>
-          <ul>
-            <li>Limpieza de camarotes.</li>
-            <li>Toallas.</li>
-            <li>Ropa de cama.</li>
-            <li>Amenities.</li>
-          </ul>
-          <button type="button" [disabled]="selectedWorkerId === null" (click)="enterDepartment('HOUSEKEEPING')">ENTRAR</button>
-        </article>
-        <article class="department-card maintenance">
-          <span class="department-icon">M</span>
-          <h2>MANTENIMIENTO</h2>
-          <ul>
-            <li>Averías de agua.</li>
-            <li>Electricidad.</li>
-            <li>Climatización.</li>
-            <li>Mobiliario.</li>
-          </ul>
-          <button type="button" [disabled]="selectedWorkerId === null" (click)="enterDepartment('MANTENIMIENTO')">ENTRAR</button>
-        </article>
-      </div>
+      <h1>{{ isAdmin ? 'Selecciona un trabajador' : 'Identificando tu departamento...' }}</h1>
     </section>
   } @else {
     <section class="department-board">
       <div class="board-heading">
         <div class="board-actions">
-          <button type="button" class="back-button" (click)="backToDepartments()">← Departamentos</button>
+          @if (isAdmin) {
+            <button type="button" class="back-button" (click)="backToDepartments()">← Trabajadores</button>
+          }
           <button type="button" class="back-button" [disabled]="isLoading" (click)="loadRequests()">Actualizar tareas</button>
         </div>
         <h1>{{ department === 'HOUSEKEEPING' ? 'HOUSEKEEPING' : 'MANTENIMIENTO' }}</h1>
+        @if (department === 'HOUSEKEEPING') {
+          <button type="button" class="start-button" (click)="showIncidentForm = !showIncidentForm">Reportar incidencia</button>
+        }
       </div>
+
+      @if (showIncidentForm) {
+        <section class="inventory-operation">
+          <h2>Nueva incidencia</h2>
+          <label><span>Tipo</span>
+            <select [(ngModel)]="incidentCategoryId" name="incidentCategory">
+              <option [ngValue]="null">Selecciona un tipo</option>
+              @for (category of incidentCategories; track category.categoryId) {
+                <option [ngValue]="category.categoryId">{{ category.name }}</option>
+              }
+            </select>
+          </label>
+          <label><span>Problema</span>
+            <select [(ngModel)]="incidentSubcategoryId" name="incidentSubcategory">
+              <option [ngValue]="null">Selecciona el problema</option>
+              @for (category of incidentCategories; track category.categoryId) {
+                @if (incidentCategoryId === category.categoryId) {
+                  @for (subcategory of category.subcategories; track subcategory.subcategoryId) {
+                    <option [ngValue]="subcategory.subcategoryId">{{ subcategory.name }}</option>
+                  }
+                }
+              }
+            </select>
+          </label>
+          <label><span>Descripción breve</span><input [(ngModel)]="incidentDescription" name="incidentDescription"></label>
+          <button type="button" class="resolve-button" (click)="reportIncident()">REGISTRAR INCIDENCIA</button>
+        </section>
+      }
 
       <div class="counters">
         <article class="counter pending"><strong>{{ pending.length }}</strong><span>Pendientes</span></article>
@@ -103,85 +115,60 @@
               <span class="status" [class.status-progress]="request.status === 'IN_PROGRESS'" [class.status-assigned]="request.status === 'ASSIGNED'">
                 {{ statusLabel(request.status) }}
               </span>
-              <button type="button" class="resolve-button" (click)="resolve(request)">FINALIZAR</button>
-              @if (department === 'HOUSEKEEPING') {
-                  <section class="inventory-operation">
-                    <h4>Operación de inventario</h4>
-                    <label>
-                      <span>Operación</span>
-                      <select
-                        [ngModel]="inventoryOperations[request.serviceRequestId] ?? ''"
-                        (ngModelChange)="selectInventoryOperation(request.serviceRequestId, $event)"
-                        name="operation-{{ request.serviceRequestId }}">
-                        <option value="">Selecciona una operación</option>
-                        <option value="CONSUMPTION">Entregar o consumir</option>
-                        <option value="TO_LAUNDRY">Enviar a lavandería</option>
-                        <option value="FROM_LAUNDRY">Devolver de lavandería</option>
-                        <option value="DISPOSAL">Desechar</option>
-                      </select>
-                    </label>
-                    @if (inventoryOperations[request.serviceRequestId]) {
-                      <label>
-                        <span>Producto</span>
-                        <select
-                          [ngModel]="inventoryProductIds[request.serviceRequestId] ?? null"
-                          (ngModelChange)="selectInventoryProduct(request.serviceRequestId, $event)"
-                          name="product-{{ request.serviceRequestId }}">
-                          <option [ngValue]="null">Selecciona un producto</option>
-                          @for (product of getInventoryProducts(request); track product.productId) {
-                            <option [ngValue]="product.productId">
-                              {{ product.name }} · almacén {{ product.warehouseUnits }} · lavandería {{ product.laundryUnits }}
-                            </option>
-                          }
-                        </select>
-                      </label>
-                      <label>
-                        <span>Unidades</span>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          [(ngModel)]="inventoryQuantities[request.serviceRequestId]"
-                          name="quantity-{{ request.serviceRequestId }}">
-                      </label>
-                      @if (inventoryOperations[request.serviceRequestId] === 'DISPOSAL'
-                        && selectedInventoryProduct(request.serviceRequestId)?.stockType === 'REUSABLE') {
+              @if (request.quantity != null) {
+                <label>
+                  <span>Cantidad realizada</span>
+                  <input type="number" min="0" [max]="request.quantity" step="1"
+                    [(ngModel)]="deliveredQuantities[request.serviceRequestId]"
+                    name="delivered-{{ request.serviceRequestId }}">
+                </label>
+              }
+              @if (request.products.length > 0) {
+                <section class="inventory-operation">
+                  <h4>Destino de los productos</h4>
+                  @for (product of request.products; track product.productId) {
+                    <div>
+                      <strong>{{ product.name }}</strong>
+                      @if (product.stockType === 'REUSABLE') {
                         <label>
-                          <span>Procedencia</span>
-                          <select
-                            [ngModel]="inventorySources[request.serviceRequestId] ?? 'WAREHOUSE'"
-                            (ngModelChange)="selectInventorySource(request.serviceRequestId, $event)"
-                            name="source-{{ request.serviceRequestId }}">
-                            <option value="WAREHOUSE">En almacén</option>
-                            <option value="LAUNDRY">En lavandería</option>
-                          </select>
-                        </label>
-                        <label>
-                          <span>Motivo</span>
-                          <select
-                            [(ngModel)]="inventoryReasons[request.serviceRequestId]"
-                            name="reason-{{ request.serviceRequestId }}">
-                            <option value="">Selecciona un motivo</option>
-                            <option value="Deteriorado">Deteriorado</option>
-                            <option value="Roto">Roto</option>
-                            <option value="Perdido">Perdido</option>
-                            <option value="Otro">Otro</option>
-                          </select>
+                          <span>Enviar a lavandería</span>
+                          <input type="number" min="0" [max]="request.quantity ?? 0" step="1"
+                            [(ngModel)]="laundryQuantities[request.serviceRequestId][product.productId]"
+                            name="laundry-{{ request.serviceRequestId }}-{{ product.productId }}">
                         </label>
                       }
-                      <button
-                        type="button"
-                        class="inventory-button"
-                        [disabled]="inventorySaving[request.serviceRequestId]"
-                        (click)="recordInventoryOperation(request)">
-                        {{ inventorySaving[request.serviceRequestId] ? 'REGISTRANDO...' : 'REGISTRAR MOVIMIENTO' }}
-                      </button>
-                    }
-                    @if (inventorySuccess[request.serviceRequestId]) {
-                      <p class="inventory-success" role="status">{{ inventorySuccess[request.serviceRequestId] }}</p>
-                    }
-                  </section>
+                      <label>
+                        <span>Desechar</span>
+                        <input type="number" min="0" [max]="request.quantity ?? 0" step="1"
+                          [(ngModel)]="disposalQuantities[request.serviceRequestId][product.productId]"
+                          name="disposal-{{ request.serviceRequestId }}-{{ product.productId }}">
+                      </label>
+                    </div>
+                  }
+                </section>
               }
+              <button type="button" class="resolve-button" (click)="resolve(request)">FINALIZAR</button>
+              <section class="inventory-operation">
+                <h4>No se pudo completar</h4>
+                <label>
+                  <span>Motivo</span>
+                  <select [(ngModel)]="attemptReason[request.serviceRequestId]"
+                    name="attempt-reason-{{ request.serviceRequestId }}">
+                    <option value="">Selecciona un motivo</option>
+                    <option value="Acceso denegado">Acceso denegado</option>
+                    <option value="Huésped no disponible">Huésped no disponible</option>
+                    <option value="Servicio rechazado">Servicio rechazado</option>
+                    <option value="Falta de stock">Falta de stock</option>
+                    <option value="Intervención de otro departamento">Intervención de otro departamento</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Comentario opcional</span>
+                  <input [(ngModel)]="attemptComment[request.serviceRequestId]"
+                    name="attempt-comment-{{ request.serviceRequestId }}">
+                </label>
+                <button type="button" class="inventory-button" (click)="registerAttempt(request)">REGISTRAR INTENTO</button>
+              </section>
             </article>
           }
           @if (!isLoading && inProgress.length === 0) { <p class="empty">No tienes tareas en curso.</p> }

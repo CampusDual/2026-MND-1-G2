@@ -31,6 +31,14 @@ public interface StockRepository extends JpaRepository<StockEntity, Long> {
 
     Optional<StockEntity> findBySubcategorySubcategoryId(Long subcategoryId);
 
+    @Query("""
+            SELECT stock FROM StockEntity stock
+            JOIN stock.subcategories subcategory
+            WHERE subcategory.subcategoryId = :subcategoryId
+            """)
+    List<StockEntity> findAllBySubcategorySubcategoryId(
+            @Param("subcategoryId") Long subcategoryId);
+
     List<StockEntity> findAllByActiveTrueOrderByNameAsc();
 
     boolean existsByNameIgnoreCase(String name);

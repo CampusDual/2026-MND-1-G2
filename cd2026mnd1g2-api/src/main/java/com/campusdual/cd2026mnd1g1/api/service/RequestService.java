@@ -7,6 +7,9 @@ import com.campusdual.cd2026mnd1g1.api.dto.ServiceRequestCreateDto;
 import com.campusdual.cd2026mnd1g1.api.dto.ServiceRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.WorkerRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.WorkerDto;
+import com.campusdual.cd2026mnd1g1.api.dto.WorkerCreateDto;
+import com.campusdual.cd2026mnd1g1.api.dto.TaskResolutionDto;
+import com.campusdual.cd2026mnd1g1.api.dto.TaskAttemptDto;
 
 import java.util.List;
 
@@ -23,6 +26,8 @@ public interface RequestService {
     ServiceRequestDto findById(Long id);
 
     List<WorkerDto> findWorkers();
+
+    WorkerDto createWorker(WorkerCreateDto request);
 
     WorkerDto findCurrentWorker(String username);
 
@@ -45,4 +50,18 @@ public interface RequestService {
     WorkerRequestDto resolve(Long requestId, String department, Long workerId, String username);
 
     WorkerRequestDto resolveForUser(Long requestId, String department, String username);
+
+    WorkerRequestDto resolveWithDestinations(Long requestId, String department, Long workerId,
+                                              String username, TaskResolutionDto resolution);
+
+    WorkerRequestDto resolveWithDestinationsForUser(Long requestId, String department,
+                                                     String username, TaskResolutionDto resolution);
+
+    WorkerRequestDto registerAttempt(Long requestId, String department, Long workerId,
+                                     String username, TaskAttemptDto attempt);
+
+    WorkerRequestDto registerAttemptForUser(Long requestId, String department,
+                                            String username, TaskAttemptDto attempt);
+
+    AdminRequestDto setPriority(Long requestId, String priority, String username);
 }

@@ -9,6 +9,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Column;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,9 @@ public class WorkerEntity {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private UserEntity user;
 
+    @Column(nullable = false, length = 20)
+    private String department;
+
     @OneToMany(mappedBy = "worker", fetch = FetchType.LAZY)
     private List<ServiceRequestEntity> serviceRequests = new ArrayList<>();
 
@@ -45,6 +49,14 @@ public class WorkerEntity {
 
     public void setUser(UserEntity user) {
         this.user = user;
+    }
+
+    public String getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(String department) {
+        this.department = department;
     }
 
     public List<ServiceRequestEntity> getServiceRequests() {

@@ -111,18 +111,15 @@
               <span>Stock mínimo</span>
               <input type="number" name="minimumStock" [(ngModel)]="formMinimumStock" min="0" step="1" required>
             </label>
-            @if (!editingProduct) {
-              <label>
-                <span>Subcategoría de servicio (opcional)</span>
-                <select name="subcategory" [(ngModel)]="formSubcategoryId">
-                  <option [ngValue]="null">Sin vincular</option>
-                  @for (subcategory of subcategories; track subcategory.subcategoryId) {
-                    <option [ngValue]="subcategory.subcategoryId">{{ subcategory.name }}</option>
-                  }
-                </select>
-                @if (subcategoryError) { <small class="field-error">{{ subcategoryError }}</small> }
-              </label>
-            }
+            <label>
+              <span>Subcategorías de servicio (puedes seleccionar varias)</span>
+              <select name="subcategories" [(ngModel)]="formSubcategoryIds" multiple>
+                @for (subcategory of subcategories; track subcategory.subcategoryId) {
+                  <option [ngValue]="subcategory.subcategoryId">{{ subcategory.name }}</option>
+                }
+              </select>
+              @if (subcategoryError) { <small class="field-error">{{ subcategoryError }}</small> }
+            </label>
             <label class="wide-field">
               <span>Descripción (opcional)</span>
               <textarea name="description" [(ngModel)]="formDescription" maxlength="255" rows="2"></textarea>

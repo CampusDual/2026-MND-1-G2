@@ -25,16 +25,17 @@ public class V11__SeedDemoWorkers extends BaseJavaMigration {
         }
 
         BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
-        seedWorker(connection, roleId, encoder, "Laura Méndez");
-        seedWorker(connection, roleId, encoder, "Daniel Rodríguez");
-        seedWorker(connection, roleId, encoder, "Sofía Castro");
+        seedWorker(connection, roleId, encoder, "Laura Méndez", "HOUSEKEEPING");
+        seedWorker(connection, roleId, encoder, "Daniel Rodríguez", "MANTENIMIENTO");
+        seedWorker(connection, roleId, encoder, "Sofía Castro", "HOUSEKEEPING");
     }
 
     private void seedWorker(
             Connection connection,
             Long roleId,
             BCryptPasswordEncoder encoder,
-            String username) throws SQLException {
+            String username,
+            String department) throws SQLException {
         Long userId = findUserId(connection, username);
         if (userId == null) {
             userId = insertUser(connection, encoder, username);

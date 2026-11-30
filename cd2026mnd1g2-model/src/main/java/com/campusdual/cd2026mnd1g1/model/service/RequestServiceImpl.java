@@ -10,10 +10,13 @@ import com.campusdual.cd2026mnd1g1.model.repository.*;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Locale;
+import java.util.LinkedHashSet;
 
 @Service
 @Transactional
@@ -27,16 +30,25 @@ public class RequestServiceImpl implements RequestService {
     private final ServiceRequestRepository requestRepository;
     private final WorkerRepository workerRepository;
     private final StockService stockService;
+    private final StockRepository stockRepository;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final PasswordEncoder passwordEncoder;
 
     public RequestServiceImpl(CabinRepository cabinRepository, RequestCategoryRepository categoryRepository,
                               RequestSubcategoryRepository subcategoryRepository, ServiceRequestRepository requestRepository,
-                              WorkerRepository workerRepository, StockService stockService) {
+                              WorkerRepository workerRepository, StockService stockService, StockRepository stockRepository,
+                              UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
         this.cabinRepository = cabinRepository;
         this.categoryRepository = categoryRepository;
         this.subcategoryRepository = subcategoryRepository;
         this.requestRepository = requestRepository;
         this.workerRepository = workerRepository;
         this.stockService = stockService;
+        this.stockRepository = stockRepository;
+        this.userRepository = userRepository;
+        this.roleRepository = roleRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
@@ -72,6 +84,11 @@ public class RequestServiceImpl implements RequestService {
         ServiceRequestEntity entity = new ServiceRequestEntity();
         entity.setCabin(cabin); entity.setCategory(category); entity.setSubcategory(subcategory);
         entity.setQuantity(request.quantity()); entity.setPreferredDelivery(request.preferredDelivery());
+        String automaticPriority = calculatePriority(category, subcategory);
+        entity.setAutomaticPriority(automaticPriority);
+        entity.setPriority(automaticPriority);
+        entity.setPriorityManuallyChanged(false);
+        entity.setAttemptCount(0);
         entity.setStatus(PENDING); entity.setCreatedAt(now); entity.setUpdatedAt(now);
         RequestStatusHistoryEntity history = new RequestStatusHistoryEntity();
         history.setServiceRequest(entity); history.setNewStatus(PENDING); history.setChangedAt(now);
@@ -101,7 +118,8 @@ public class RequestServiceImpl implements RequestService {
                 .filter(worker -> worker.getUser().getRoles().stream()
                         .anyMatch(role -> "ROLE_WORKER".equals(role.getName())))
                 .sorted(Comparator.comparing(worker -> worker.getUser().getUsername()))
-                .map(worker -> new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername()))
+                .map(worker -> new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
+                        normalizeDepartment(worker.getDepartment())))
                 .toList();
     }
 
@@ -109,7 +127,42 @@ public class RequestServiceImpl implements RequestService {
     @Transactional(readOnly = true)
     public WorkerDto findCurrentWorker(String username) {
         WorkerEntity worker = findWorkerByUsername(username);
-        return new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername());
+        return new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
+                normalizeDepartment(worker.getDepartment()));
+    }
+
+    @Override
+    public WorkerDto createWorker(WorkerCreateDto request) {
+        if (request == null || request.name() == null || request.name().isBlank()) {
+            throw new IllegalArgumentException("El nombre del trabajador es obligatorio");
+        }
+        String department = normalizeDepartment(request.department());
+        String username = request.name().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", ".");
+        if (userRepository.existsByUsername(username)) {
+            throw new RequestConflictException("Ya existe un usuario con ese nombre");
+        }
+        String password = request.password() == null || request.password().isBlank()
+                ? "worker1234" : request.password();
+        if (password.length() < 8) {
+            throw new IllegalArgumentException("La contraseña debe tener al menos 8 caracteres");
+        }
+        RoleEntity workerRole = roleRepository.findByName("ROLE_WORKER")
+                .orElseGet(() -> {
+                    RoleEntity role = new RoleEntity();
+                    role.setName("ROLE_WORKER");
+                    return roleRepository.save(role);
+                });
+        UserEntity user = new UserEntity();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setEnabled(true);
+        user.setRoles(new LinkedHashSet<>(List.of(workerRole)));
+        user = userRepository.save(user);
+        WorkerEntity worker = new WorkerEntity();
+        worker.setUser(user);
+        worker.setDepartment(department);
+        worker = workerRepository.save(worker);
+        return new WorkerDto(worker.getWorkerId(), user.getUsername(), department);
     }
 
     @Override
@@ -159,6 +212,11 @@ public class RequestServiceImpl implements RequestService {
         WorkerEntity worker = findWorker(workerId);
         ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        String requestDepartment = getDepartment(request);
+        if (!Objects.equals(normalizeDepartment(worker.getDepartment()), requestDepartment)) {
+            throw new RequestConflictException(
+                    "El trabajador no pertenece al departamento de la solicitud");
+        }
         if ("RESOLVED".equals(request.getStatus())) {
             throw new RequestConflictException("No se puede reasignar una solicitud finalizada");
         }
@@ -195,6 +253,23 @@ public class RequestServiceImpl implements RequestService {
 
     @Override
     public WorkerRequestDto resolve(Long requestId, String department, Long workerId, String username) {
+        return resolveWithDestinations(
+                requestId, department, workerId, username,
+                new TaskResolutionDto(
+                        null,
+                        List.of(),
+                        "resolve-" + requestId + "-" + System.nanoTime()));
+    }
+
+    @Override
+    public WorkerRequestDto resolveForUser(Long requestId, String department, String username) {
+        WorkerEntity worker = findWorkerByUsername(username);
+        return resolve(requestId, department, worker.getWorkerId(), username);
+    }
+
+    @Override
+    public WorkerRequestDto resolveWithDestinations(Long requestId, String department, Long workerId,
+                                                     String username, TaskResolutionDto resolution) {
         validateDepartment(department);
         WorkerEntity worker = findWorker(workerId);
         ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
@@ -204,20 +279,106 @@ public class RequestServiceImpl implements RequestService {
         if (!"IN_PROGRESS".equals(request.getStatus())) {
             throw new RequestConflictException("La solicitud debe estar en curso antes de finalizarse");
         }
-        stockService.recordRequestConsumption(
-                request.getSubcategory().getSubcategoryId(),
-                request.getQuantity(),
-                request.getServiceRequestId(),
-                username,
-                worker.getWorkerId());
-        transition(request, "RESOLVED");
+        int requested = request.getQuantity() == null ? 0 : request.getQuantity();
+        Integer delivered = resolution == null ? null : resolution.deliveredQuantity();
+        if (delivered != null) {
+            if (delivered < 0 || delivered > requested) {
+                throw new IllegalArgumentException("La cantidad realizada no puede superar la solicitada");
+            }
+            request.setDeliveredQuantity(delivered);
+        }
+        List<StockEntity> associated = stockRepository
+                .findAllBySubcategorySubcategoryId(request.getSubcategory().getSubcategoryId());
+        if (!associated.isEmpty()) {
+            if (resolution == null || resolution.products() == null || resolution.products().isEmpty()) {
+                throw new IllegalArgumentException("Debes indicar el destino de todos los productos");
+            }
+            if (resolution.idempotencyKey() == null || resolution.idempotencyKey().isBlank()) {
+                throw new IllegalArgumentException("Falta la clave de idempotencia de la resolución");
+            }
+            for (StockEntity product : associated) {
+                TaskProductDestinationDto destination = resolution.products().stream()
+                        .filter(item -> item != null && Objects.equals(item.productId(), product.getProductId()))
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Falta la distribución del producto " + product.getName()));
+                int laundryQuantity = destination.laundryQuantity() == null ? 0 : destination.laundryQuantity();
+                int disposalQuantity = destination.disposalQuantity() == null ? 0 : destination.disposalQuantity();
+                if (laundryQuantity < 0 || disposalQuantity < 0
+                        || laundryQuantity + disposalQuantity != requested) {
+                    throw new IllegalArgumentException(
+                            "La suma de lavandería y desecho debe coincidir con la cantidad requerida");
+                }
+                if (laundryQuantity > 0) {
+                    if (!"REUSABLE".equals(product.getStockType())) {
+                        throw new RequestConflictException(
+                                "Los productos consumibles no pueden enviarse a lavandería");
+                    }
+                    stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                            "TO_LAUNDRY", laundryQuantity, null, null,
+                            resolution.idempotencyKey() + "-laundry-" + product.getProductId(),
+                            request.getServiceRequestId()), username, worker.getWorkerId());
+                }
+                if (disposalQuantity > 0) {
+                    stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                            "DISPOSAL", disposalQuantity,
+                            "WAREHOUSE", "Deteriorado",
+                            resolution.idempotencyKey() + "-disposal-" + product.getProductId(),
+                            request.getServiceRequestId()), username, worker.getWorkerId());
+                }
+            }
+        }
+        if (requested > 0 && delivered != null && delivered < requested) {
+            transition(request, "PARTIAL");
+        } else {
+            transition(request, "RESOLVED");
+        }
         return mapWorkerRequest(requestRepository.save(request));
     }
 
     @Override
-    public WorkerRequestDto resolveForUser(Long requestId, String department, String username) {
+    public WorkerRequestDto resolveWithDestinationsForUser(Long requestId, String department,
+                                                            String username, TaskResolutionDto resolution) {
         WorkerEntity worker = findWorkerByUsername(username);
-        return resolve(requestId, department, worker.getWorkerId(), username);
+        return resolveWithDestinations(requestId, department, worker.getWorkerId(), username, resolution);
+    }
+
+    @Override
+    public WorkerRequestDto registerAttempt(Long requestId, String department, Long workerId,
+                                            String username, TaskAttemptDto attempt) {
+        validateDepartment(department);
+        WorkerEntity worker = findWorker(workerId);
+        ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
+                .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        validateDepartmentOfRequest(request, department);
+        validateWorker(request, worker);
+        if (attempt == null || attempt.reason() == null || attempt.reason().isBlank()) {
+            throw new IllegalArgumentException("Indica el motivo por el que no se pudo completar");
+        }
+        request.setAttemptCount(request.getAttemptCount() + 1);
+        request.setCannotCompleteReason(attempt.reason().trim());
+        request.setCannotCompleteComment(attempt.comment());
+        transition(request, Boolean.TRUE.equals(attempt.resolved()) ? "RESOLVED" : "CANNOT_COMPLETE");
+        return mapWorkerRequest(requestRepository.save(request));
+    }
+
+    @Override
+    public WorkerRequestDto registerAttemptForUser(Long requestId, String department,
+                                                   String username, TaskAttemptDto attempt) {
+        WorkerEntity worker = findWorkerByUsername(username);
+        return registerAttempt(requestId, department, worker.getWorkerId(), username, attempt);
+    }
+
+    @Override
+    public AdminRequestDto setPriority(Long requestId, String priority, String username) {
+        if (!List.of("URGENTE", "ALTA", "NORMAL", "BAJA").contains(priority)) {
+            throw new IllegalArgumentException("Prioridad no válida");
+        }
+        ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
+                .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        request.setPriority(priority);
+        request.setPriorityManuallyChanged(true);
+        return mapAdminRequest(requestRepository.save(request));
     }
 
     private RequestCategoryDto mapCategory(RequestCategoryEntity category) {
@@ -251,13 +412,28 @@ public class RequestServiceImpl implements RequestService {
     }
 
     private WorkerRequestDto mapWorkerRequest(ServiceRequestEntity request) {
+        List<WorkerTaskProductDto> products = stockRepository
+                .findAllBySubcategorySubcategoryId(request.getSubcategory().getSubcategoryId())
+                .stream()
+                .filter(StockEntity::getActive)
+                .map(product -> new WorkerTaskProductDto(
+                        product.getProductId(),
+                        product.getName(),
+                        product.getStockType(),
+                        request.getQuantity()))
+                .toList();
         return new WorkerRequestDto(
                 request.getServiceRequestId(),
                 request.getCabin().getCabinNumber(),
                 request.getSubcategory().getName(),
                 request.getSubcategory().getSubcategoryId(),
                 request.getQuantity(),
-                request.getStatus());
+                request.getDeliveredQuantity(),
+                request.getPriority(),
+                request.getAttemptCount(),
+                request.getCannotCompleteReason(),
+                request.getStatus(),
+                products);
     }
 
     private AdminRequestDto mapAdminRequest(ServiceRequestEntity request) {
@@ -275,7 +451,12 @@ public class RequestServiceImpl implements RequestService {
                 request.getCreatedAt(),
                 request.getUpdatedAt(),
                 worker == null ? null : worker.getWorkerId(),
-                worker == null ? null : worker.getUser().getUsername());
+                worker == null ? null : worker.getUser().getUsername(),
+                request.getPriority(),
+                request.getAutomaticPriority(),
+                request.getPriorityManuallyChanged(),
+                request.getAttemptCount(),
+                request.getDeliveredQuantity());
     }
 
     private WorkerEntity findWorker(Long workerId) {
@@ -306,6 +487,14 @@ public class RequestServiceImpl implements RequestService {
         }
     }
 
+    private String normalizeDepartment(String department) {
+        String normalized = department == null ? "" : department.trim().toUpperCase(Locale.ROOT);
+        if ("HOUSEKEEPING".equals(normalized) || "MANTENIMIENTO".equals(normalized)) {
+            return normalized;
+        }
+        return "HOUSEKEEPING";
+    }
+
     private void validateDepartmentOfRequest(ServiceRequestEntity request, String department) {
         if (!department.equals(getDepartment(request))) {
             throw new IllegalArgumentException("La solicitud no pertenece al departamento indicado");
@@ -329,5 +518,24 @@ public class RequestServiceImpl implements RequestService {
             return "MANTENIMIENTO";
         }
         throw new IllegalArgumentException("La categoria no pertenece a un departamento de trabajadores");
+    }
+
+    private String calculatePriority(RequestCategoryEntity category, RequestSubcategoryEntity subcategory) {
+        String categoryName = category.getName() == null ? "" : category.getName().toLowerCase(Locale.ROOT);
+        String subcategoryName = subcategory.getName() == null ? "" : subcategory.getName().toLowerCase(Locale.ROOT);
+        String incidentText = (categoryName + " " + subcategoryName);
+        if (incidentText.contains("fuga") || incidentText.contains("inund")
+                || incidentText.contains("electric") || incidentText.contains("seguridad")
+                || incidentText.contains("sin agua") || incidentText.contains("ducha")) {
+            return "URGENTE";
+        }
+        if ("INCIDENT".equals(category.getType())) {
+            return "ALTA";
+        }
+        if (incidentText.contains("limpieza") || incidentText.contains("toallas")
+                || incidentText.contains("cama")) {
+            return "NORMAL";
+        }
+        return "BAJA";
     }
 }

@@ -1,6 +1,7 @@
 package com.campusdual.cd2026mnd1g1.model.service;
 
 import com.campusdual.cd2026mnd1g1.api.dto.StockCreateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.LaundryMoveDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockProductDto;
@@ -31,6 +32,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
+import java.util.LinkedHashSet;
 
 @Service
 @Transactional
@@ -89,6 +92,61 @@ public class StockServiceImpl implements StockService {
         return new StockSummaryDto(products, (long) products.size(), correct, reorderSoon, reorder);
     }
 
+    @Override
+    public StockProductDto moveLaundry(LaundryMoveDto request, String actorUsername) {
+        validateActor(actorUsername);
+        workerRepository.findByUserUsername(actorUsername).ifPresent(worker -> {
+            if (!"HOUSEKEEPING".equals(normalizeDepartment(worker.getDepartment()))) {
+                throw new RequestConflictException("Solo Housekeeping puede gestionar la lavandería");
+            }
+        });
+        if (request == null || request.productId() == null
+                || request.quantity() == null || request.quantity() <= 0) {
+            throw new IllegalArgumentException("Datos de movimiento de lavandería incompletos");
+        }
+        String key = requiredKey(request.idempotencyKey());
+        StockMovementEntity previous = movementRepository.findByIdempotencyKey(key).orElse(null);
+        if (previous != null) {
+            return mapProduct(previous.getProduct());
+        }
+        StockEntity product = findProductForUpdate(request.productId());
+        requireReusable(product);
+        int quantity = request.quantity();
+        int fromPending = product.getLaundryPendingUnits();
+        int fromWashing = product.getLaundryWashingUnits();
+        int fromClean = product.getLaundryCleanUnits();
+        int warehouse = product.getWarehouseUnits();
+        int laundry = product.getLaundryUnits();
+        String movementType;
+        if ("PENDING".equals(request.fromState()) && "WASHING".equals(request.toState())) {
+            requireAvailable(product, fromPending, quantity);
+            product.setLaundryPendingUnits(fromPending - quantity);
+            product.setLaundryWashingUnits(fromWashing + quantity);
+            movementType = "LAUNDRY_PENDING_TO_WASHING";
+        } else if ("WASHING".equals(request.fromState()) && "CLEAN".equals(request.toState())) {
+            requireAvailable(product, fromWashing, quantity);
+            product.setLaundryWashingUnits(fromWashing - quantity);
+            product.setLaundryCleanUnits(fromClean + quantity);
+            movementType = "LAUNDRY_WASHING_TO_CLEAN";
+        } else if ("CLEAN".equals(request.fromState()) && "WAREHOUSE".equals(request.toState())) {
+            requireAvailable(product, fromClean, quantity);
+            requireAvailable(product, laundry, quantity);
+            product.setLaundryCleanUnits(fromClean - quantity);
+            product.setLaundryUnits(laundry - quantity);
+            product.setWarehouseUnits(warehouse + quantity);
+            movementType = "LAUNDRY_CLEAN_TO_WAREHOUSE";
+        } else {
+            throw new IllegalArgumentException("Transición de lavandería no permitida");
+        }
+        stockRepository.save(product);
+        saveMovement(product, movementType, quantity, request.fromState(), request.reason(),
+                actorUsername, findWorker(actorUsername), null, key,
+                warehouse, laundry, product.getUds(),
+                product.getWarehouseUnits(), product.getLaundryUnits(), product.getUds());
+        publishStockUpdate(product.getProductId());
+        return mapProduct(product);
+    }
+
     /** Crea un producto y registra su inventario inicial como un movimiento de entrada. */
     @Override
     public StockProductDto createProduct(StockCreateRequestDto request, String actorUsername) {
@@ -125,15 +183,24 @@ public class StockServiceImpl implements StockService {
         product.setLaundryUnits(0);
         product.setActive(true);
         product.setCreationKey(creationKey);
-        if (request.subcategoryId() != null) {
-            validateSubcategory(request.subcategoryId());
-            if (stockRepository.findBySubcategorySubcategoryId(request.subcategoryId()).isPresent()) {
-                throw new RequestConflictException(
-                        "La subcategoría ya está vinculada a otro producto de stock");
-            }
-            product.setSubcategory(subcategoryRepository.findById(request.subcategoryId())
-                    .orElseThrow(() -> new IllegalArgumentException("La subcategoría no existe")));
+        Set<Long> associationIds = new LinkedHashSet<>();
+        if (request.subcategoryIds() != null) {
+            associationIds.addAll(request.subcategoryIds());
         }
+        if (request.subcategoryId() != null) {
+            associationIds.add(request.subcategoryId());
+        }
+        Set<RequestSubcategoryEntity> associations = new LinkedHashSet<>();
+        for (Long subcategoryId : associationIds) {
+            validateSubcategory(subcategoryId);
+            RequestSubcategoryEntity subcategory = subcategoryRepository.findById(subcategoryId)
+                    .orElseThrow(() -> new IllegalArgumentException("La subcategoría no existe"));
+            associations.add(subcategory);
+        }
+        if (!associations.isEmpty()) {
+            product.setSubcategory(associations.iterator().next());
+        }
+        product.setSubcategories(associations);
         product = stockRepository.saveAndFlush(product);
 
         if (initialUnits > 0) {
@@ -161,6 +228,16 @@ public class StockServiceImpl implements StockService {
         product.setNormalizedName(normalizeName(name));
         product.setDescription(normalizeDescription(request.description()));
         product.setMinimumStock(minimumStock);
+        if (request.subcategoryIds() != null) {
+            Set<RequestSubcategoryEntity> associations = new LinkedHashSet<>();
+            for (Long subcategoryId : request.subcategoryIds()) {
+                validateSubcategory(subcategoryId);
+                associations.add(subcategoryRepository.findById(subcategoryId)
+                        .orElseThrow(() -> new IllegalArgumentException("La subcategoría no existe")));
+            }
+            product.setSubcategories(associations);
+            product.setSubcategory(associations.isEmpty() ? null : associations.iterator().next());
+        }
         StockEntity updatedProduct = stockRepository.save(product);
         publishStockUpdate(updatedProduct.getProductId());
         return mapProduct(updatedProduct);
@@ -234,12 +311,18 @@ public class StockServiceImpl implements StockService {
                 requireAvailable(product, previousWarehouse, quantity);
                 nextWarehouse -= quantity;
                 nextLaundry = addUnits(previousLaundry, quantity);
+                product.setLaundryPendingUnits(
+                        (product.getLaundryPendingUnits() == null ? 0 : product.getLaundryPendingUnits()) + quantity);
             }
             case FROM_LAUNDRY -> {
                 requireReusable(product);
                 requireAvailable(product, previousLaundry, quantity);
+                requireAvailable(product,
+                        product.getLaundryCleanUnits() == null ? 0 : product.getLaundryCleanUnits(),
+                        quantity);
                 nextLaundry -= quantity;
                 nextWarehouse = addUnits(previousWarehouse, quantity);
+                product.setLaundryCleanUnits(product.getLaundryCleanUnits() - quantity);
             }
             case DISPOSAL -> {
                 if (WAREHOUSE.equals(request.sourceState())) {
@@ -323,6 +406,10 @@ public class StockServiceImpl implements StockService {
         }
     }
 
+    private String normalizeDepartment(String department) {
+        return "MANTENIMIENTO".equals(department) ? "MANTENIMIENTO" : "HOUSEKEEPING";
+    }
+
     private StockEntity findProductForUpdate(Long productId) {
         if (productId == null || productId <= 0) {
             throw new IllegalArgumentException("El identificador del producto no es válido");
@@ -334,6 +421,9 @@ public class StockServiceImpl implements StockService {
     private StockProductDto mapProduct(StockEntity product) {
         String status = stockStatus(product);
         RequestSubcategoryEntity subcategory = product.getSubcategory();
+        Set<Long> subcategoryIds = product.getSubcategories().stream()
+                .map(RequestSubcategoryEntity::getSubcategoryId)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         return new StockProductDto(
                 product.getProductId(),
                 product.getName(),
@@ -346,6 +436,11 @@ public class StockServiceImpl implements StockService {
                 status,
                 subcategory == null ? null : subcategory.getSubcategoryId(),
                 subcategory == null ? null : subcategory.getName(),
+                subcategoryIds,
+                product.getLaundryPendingUnits(),
+                product.getLaundryWashingUnits(),
+                product.getLaundryCleanUnits(),
+                product.getInUseUnits(),
                 product.getActive());
     }
 

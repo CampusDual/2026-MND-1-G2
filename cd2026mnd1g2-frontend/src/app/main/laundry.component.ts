@@ -1,0 +1,93 @@
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, OnDestroy, OnInit } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { AuthService } from '../core/auth.service';
+import { StockProduct, StockService, StockSummary } from '../core/stock.service';
+
+@Component({
+  selector: 'app-laundry',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  templateUrl: './laundry.component.html',
+  styleUrl: './laundry.component.scss'
+})
+export class LaundryComponent implements OnInit, OnDestroy {
+  products: StockProduct[] = [];
+  quantities: Record<number, number> = {};
+  errorMessage = '';
+  successMessage = '';
+  private subscription: Subscription | null = null;
+
+  constructor(
+    private readonly stockService: StockService,
+    public readonly authService: AuthService,
+    private readonly router: Router
+  ) {}
+
+  ngOnInit(): void {
+    this.load();
+    this.subscription = this.stockService.watchStockUpdates().subscribe({
+      next: () => this.load(),
+      error: () => this.errorMessage = 'No se ha podido actualizar Lavandería.'
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.subscription?.unsubscribe();
+  }
+
+  load(): void {
+    this.stockService.getStock().subscribe({
+      next: (summary: StockSummary) => this.products = summary.products
+        .filter((product) => product.stockType === 'REUSABLE'),
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = typeof error.error?.message === 'string'
+          ? error.error.message : 'No se ha podido cargar Lavandería.';
+      }
+    });
+  }
+
+  move(product: StockProduct, from: 'PENDING' | 'WASHING' | 'CLEAN',
+       to: 'WASHING' | 'CLEAN' | 'WAREHOUSE'): void {
+    const quantity = this.quantities[product.productId];
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      this.errorMessage = 'Indica una cantidad entera positiva.';
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.stockService.moveLaundry(product.productId, from, to, quantity).subscribe({
+      next: () => {
+        this.successMessage = 'Movimiento registrado correctamente.';
+        this.quantities[product.productId] = 1;
+        this.load();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = typeof error.error?.message === 'string'
+          ? error.error.message : 'No se ha podido mover el producto.';
+      }
+    });
+  }
+
+  goToWorkers(): void {
+    this.router.navigate(['/workers']);
+  }
+
+  goToStock(): void {
+    this.router.navigate(['/stock']);
+  }
+
+  goToAdmin(): void {
+    if (this.authService.hasRole('ROLE_ADMIN')) {
+      this.router.navigate(['/admin']);
+    }
+  }
+
+  logout(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
+  }
+}

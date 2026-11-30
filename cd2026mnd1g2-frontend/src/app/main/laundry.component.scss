@@ -1,0 +1,11 @@
+.laundry-page { min-height: 100vh; background: #f4f7fb; }
+.laundry-header { display:flex; justify-content:space-between; align-items:center; padding:16px 24px; background:#17324d; color:white; }
+.laundry-header nav { display:flex; gap:8px; } 
+.laundry-header button { border:0; background:transparent; color:white; cursor:pointer; }
+.laundry-columns { display:grid; grid-template-columns:repeat(3, 1fr); gap:16px; padding:24px; }
+.laundry-columns article { background:white; border-radius:10px; padding:16px; min-height:280px; }
+.laundry-card { display:grid; gap:8px; border:1px solid #dbe4ef; border-radius:8px; padding:12px; margin-top:10px; }
+.laundry-card input { max-width:120px; }
+.laundry-card button { width:max-content; }
+.error-message { color:#a52a2a; padding:12px 24px; }
+.success-message { color:#18794e; padding:12px 24px; }

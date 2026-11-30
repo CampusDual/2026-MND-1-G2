@@ -1,6 +1,8 @@
 package com.campusdual.cd2026mnd1g1.model.entity;
 
 import jakarta.persistence.*;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "stock")
@@ -22,6 +24,13 @@ public class StockEntity {
     @JoinColumn(name = "subcategory_id", unique = true)
     private RequestSubcategoryEntity subcategory;
 
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "stock_subcategories",
+            joinColumns = @JoinColumn(name = "product_id"),
+            inverseJoinColumns = @JoinColumn(name = "subcategory_id"))
+    private Set<RequestSubcategoryEntity> subcategories = new HashSet<>();
+
     @Column(name = "stock_type", nullable = false, length = 20)
     private String stockType;
 
@@ -33,6 +42,18 @@ public class StockEntity {
 
     @Column(name = "laundry_units", nullable = false)
     private Integer laundryUnits;
+
+    @Column(name = "laundry_pending_units", nullable = false)
+    private Integer laundryPendingUnits = 0;
+
+    @Column(name = "laundry_washing_units", nullable = false)
+    private Integer laundryWashingUnits = 0;
+
+    @Column(name = "laundry_clean_units", nullable = false)
+    private Integer laundryCleanUnits = 0;
+
+    @Column(name = "in_use_units", nullable = false)
+    private Integer inUseUnits = 0;
 
     @Column(nullable = false)
     private Integer uds;
@@ -83,6 +104,14 @@ public class StockEntity {
         this.subcategory = subcategory;
     }
 
+    public Set<RequestSubcategoryEntity> getSubcategories() {
+        return subcategories;
+    }
+
+    public void setSubcategories(Set<RequestSubcategoryEntity> subcategories) {
+        this.subcategories = subcategories;
+    }
+
     public Integer getUds() {
         return uds;
     }
@@ -121,6 +150,38 @@ public class StockEntity {
 
     public void setLaundryUnits(Integer laundryUnits) {
         this.laundryUnits = laundryUnits;
+    }
+
+    public Integer getLaundryPendingUnits() {
+        return laundryPendingUnits;
+    }
+
+    public void setLaundryPendingUnits(Integer laundryPendingUnits) {
+        this.laundryPendingUnits = laundryPendingUnits;
+    }
+
+    public Integer getLaundryWashingUnits() {
+        return laundryWashingUnits;
+    }
+
+    public void setLaundryWashingUnits(Integer laundryWashingUnits) {
+        this.laundryWashingUnits = laundryWashingUnits;
+    }
+
+    public Integer getLaundryCleanUnits() {
+        return laundryCleanUnits;
+    }
+
+    public void setLaundryCleanUnits(Integer laundryCleanUnits) {
+        this.laundryCleanUnits = laundryCleanUnits;
+    }
+
+    public Integer getInUseUnits() {
+        return inUseUnits;
+    }
+
+    public void setInUseUnits(Integer inUseUnits) {
+        this.inUseUnits = inUseUnits;
     }
 
     public Boolean getActive() {

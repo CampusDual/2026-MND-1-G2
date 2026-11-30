@@ -50,6 +50,7 @@ export class StockComponent implements OnInit, OnDestroy {
   formMinimumStock = 0;
   formDescription = '';
   formSubcategoryId: number | null = null;
+  formSubcategoryIds: number[] = [];
   entryQuantity = 1;
   private stockUpdatesSubscription: Subscription | null = null;
 
@@ -122,6 +123,7 @@ export class StockComponent implements OnInit, OnDestroy {
     this.formMinimumStock = 0;
     this.formDescription = '';
     this.formSubcategoryId = null;
+    this.formSubcategoryIds = [];
     this.showEditor = true;
     this.errorMessage = '';
     this.successMessage = '';
@@ -135,6 +137,7 @@ export class StockComponent implements OnInit, OnDestroy {
     this.formMinimumStock = product.minimumStock;
     this.formDescription = product.description ?? '';
     this.formSubcategoryId = product.subcategoryId;
+    this.formSubcategoryIds = [...(product.subcategoryIds ?? [])];
     this.showEditor = true;
     this.errorMessage = '';
     this.successMessage = '';
@@ -153,7 +156,8 @@ export class StockComponent implements OnInit, OnDestroy {
       this.stockService.updateProduct(this.editingProduct.productId, {
         name: this.formName.trim(),
         description,
-        minimumStock: this.formMinimumStock
+        minimumStock: this.formMinimumStock,
+        subcategoryIds: this.formSubcategoryIds
       }).subscribe({
         next: () => this.finishProductSave('Producto actualizado correctamente.'),
         error: (error: HttpErrorResponse) => this.failSave(error)
@@ -167,6 +171,7 @@ export class StockComponent implements OnInit, OnDestroy {
       minimumStock: this.formMinimumStock,
       description,
       subcategoryId: this.formSubcategoryId,
+      subcategoryIds: this.formSubcategoryIds,
       idempotencyKey: crypto.randomUUID()
     }).subscribe({
       next: () => this.finishProductSave('Producto creado correctamente.'),

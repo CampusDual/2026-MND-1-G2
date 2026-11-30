@@ -303,6 +303,23 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Workers]
+      summary: Crea un trabajador y su usuario asociado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkerCreateDto' }
+      responses:
+        '201':
+          description: Trabajador creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkerDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /api/workers/me:
     get:
       tags: [Workers]
@@ -624,6 +641,63 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/incidents:
+    post:
+      tags: [Workers]
+      summary: Reporta una incidencia desde Housekeeping
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceRequestCreateDto' }
+      responses:
+        '201': { description: Incidencia creada }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/worker-requests/{id}/attempt:
+    post:
+      tags: [Workers]
+      summary: Registra un intento o reintento de una tarea
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: department, required: true, schema: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TaskAttemptDto' }
+      responses:
+        '200': { description: Intento registrado }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/requests/{id}/priority:
+    put:
+      tags: [Administration]
+      summary: Cambia manualmente la prioridad de una solicitud
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: integer, format: int64 } }
+        - { in: query, name: priority, required: true, schema: { type: string, enum: [URGENTE, ALTA, NORMAL, BAJA] } }
+      responses:
+        '200': { description: Prioridad modificada }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/stock/laundry/move:
+    post:
+      tags: [Stock]
+      summary: Mueve cantidades entre estados de lavandería o al almacén
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LaundryMoveDto' }
+      responses:
+        '200': { description: Cantidades movidas y stock sincronizado }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     basicAuth:
@@ -697,6 +771,13 @@ components:
         status: { type: string, enum: [CORRECT, REORDER_SOON, REORDER] }
         subcategoryId: { type: integer, format: int64, minimum: 1, nullable: true }
         subcategoryName: { type: string, nullable: true }
+        subcategoryIds:
+          type: array
+          items: { type: integer, format: int64, minimum: 1 }
+        laundryPendingUnits: { type: integer, minimum: 0 }
+        laundryWashingUnits: { type: integer, minimum: 0 }
+        laundryCleanUnits: { type: integer, minimum: 0 }
+        inUseUnits: { type: integer, minimum: 0 }
         active: { type: boolean }
     StockSummaryDto:
       type: object
@@ -714,6 +795,31 @@ components:
         correctProducts: { type: integer, minimum: 0 }
         reorderSoonProducts: { type: integer, minimum: 0 }
         reorderProducts: { type: integer, minimum: 0 }
+    WorkerCreateDto:
+      type: object
+      required: [name, password, department]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        password: { type: string, minLength: 8, maxLength: 120 }
+        department: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+    TaskAttemptDto:
+      type: object
+      required: [reason, resolved, idempotencyKey]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 255 }
+        comment: { type: string, maxLength: 255, nullable: true }
+        resolved: { type: boolean }
+        idempotencyKey: { type: string, minLength: 1, maxLength: 160 }
+    LaundryMoveDto:
+      type: object
+      required: [productId, fromState, toState, quantity, idempotencyKey]
+      properties:
+        productId: { type: integer, format: int64, minimum: 1 }
+        fromState: { type: string, enum: [PENDING, WASHING, CLEAN] }
+        toState: { type: string, enum: [WASHING, CLEAN, WAREHOUSE] }
+        quantity: { type: integer, minimum: 1 }
+        idempotencyKey: { type: string, minLength: 1, maxLength: 160 }
+        reason: { type: string, maxLength: 255, nullable: true }
     StockCreateRequestDto:
       type: object
       required: [name, stockType, initialUnits, minimumStock, idempotencyKey]
@@ -724,6 +830,9 @@ components:
         minimumStock: { type: integer, minimum: 0 }
         description: { type: string, maxLength: 255, nullable: true }
         subcategoryId: { type: integer, format: int64, minimum: 1, nullable: true }
+        subcategoryIds:
+          type: array
+          items: { type: integer, format: int64, minimum: 1 }
         idempotencyKey: { type: string, minLength: 1, maxLength: 160 }
     StockUpdateRequestDto:
       type: object
@@ -732,6 +841,9 @@ components:
         name: { type: string, minLength: 1, maxLength: 160 }
         description: { type: string, maxLength: 255, nullable: true }
         minimumStock: { type: integer, minimum: 0 }
+        subcategoryIds:
+          type: array
+          items: { type: integer, format: int64, minimum: 1 }
     StockMovementCreateRequestDto:
       type: object
       required: [movementType, quantity, idempotencyKey]
@@ -778,10 +890,11 @@ components:
         nextTotal: { type: integer, minimum: 0 }
     WorkerDto:
       type: object
-      required: [workerId, username]
+      required: [workerId, username, department]
       properties:
         workerId: { type: integer, format: int64, minimum: 1 }
         username: { type: string, minLength: 1, maxLength: 80 }
+        department: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
     WorkerAssignmentDto:
       type: object
       required: [workerId]

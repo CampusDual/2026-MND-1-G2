@@ -17,6 +17,20 @@ public class ServiceRequestEntity {
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "subcategory_id", nullable = false)
     private RequestSubcategoryEntity subcategory;
     private Integer quantity;
+    @Column(name = "delivered_quantity")
+    private Integer deliveredQuantity;
+    @Column(name = "priority", nullable = false)
+    private String priority = "NORMAL";
+    @Column(name = "automatic_priority", nullable = false)
+    private String automaticPriority = "NORMAL";
+    @Column(name = "priority_manually_changed", nullable = false)
+    private Boolean priorityManuallyChanged = false;
+    @Column(name = "attempt_count", nullable = false)
+    private Integer attemptCount = 0;
+    @Column(name = "cannot_complete_reason", length = 255)
+    private String cannotCompleteReason;
+    @Column(name = "cannot_complete_comment", length = 255)
+    private String cannotCompleteComment;
     private String preferredDelivery;
     @Column(nullable = false) private String status;
     @Column(nullable = false) private LocalDateTime createdAt;
@@ -34,6 +48,20 @@ public class ServiceRequestEntity {
     public void setSubcategory(RequestSubcategoryEntity subcategory) { this.subcategory = subcategory; }
     public Integer getQuantity() { return quantity; }
     public void setQuantity(Integer quantity) { this.quantity = quantity; }
+    public Integer getDeliveredQuantity() { return deliveredQuantity; }
+    public void setDeliveredQuantity(Integer deliveredQuantity) { this.deliveredQuantity = deliveredQuantity; }
+    public String getPriority() { return priority; }
+    public void setPriority(String priority) { this.priority = priority; }
+    public String getAutomaticPriority() { return automaticPriority; }
+    public void setAutomaticPriority(String automaticPriority) { this.automaticPriority = automaticPriority; }
+    public Boolean getPriorityManuallyChanged() { return priorityManuallyChanged; }
+    public void setPriorityManuallyChanged(Boolean priorityManuallyChanged) { this.priorityManuallyChanged = priorityManuallyChanged; }
+    public Integer getAttemptCount() { return attemptCount; }
+    public void setAttemptCount(Integer attemptCount) { this.attemptCount = attemptCount; }
+    public String getCannotCompleteReason() { return cannotCompleteReason; }
+    public void setCannotCompleteReason(String cannotCompleteReason) { this.cannotCompleteReason = cannotCompleteReason; }
+    public String getCannotCompleteComment() { return cannotCompleteComment; }
+    public void setCannotCompleteComment(String cannotCompleteComment) { this.cannotCompleteComment = cannotCompleteComment; }
     public String getPreferredDelivery() { return preferredDelivery; }
     public void setPreferredDelivery(String preferredDelivery) { this.preferredDelivery = preferredDelivery; }
     public String getStatus() { return status; }

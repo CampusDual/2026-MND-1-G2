@@ -1,5 +1,7 @@
 package com.campusdual.cd2026mnd1g1.api.dto;
 
+import java.util.Set;
+
 public record StockProductDto(
         Long productId,
         String name,
@@ -12,6 +14,11 @@ public record StockProductDto(
         String status,
         Long subcategoryId,
         String subcategoryName,
+        Set<Long> subcategoryIds,
+        Integer laundryPendingUnits,
+        Integer laundryWashingUnits,
+        Integer laundryCleanUnits,
+        Integer inUseUnits,
         Boolean active
 ) {
 }

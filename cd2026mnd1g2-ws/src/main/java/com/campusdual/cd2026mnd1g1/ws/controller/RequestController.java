@@ -30,6 +30,11 @@ public class RequestController {
     public ResponseEntity<ServiceRequestDto> create(@RequestBody ServiceRequestCreateDto request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(requestService.create(request));
     }
+    @PostMapping("/incidents")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
+    public ResponseEntity<ServiceRequestDto> reportIncident(@RequestBody ServiceRequestCreateDto request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(requestService.create(request));
+    }
     @GetMapping("/requests")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<ServiceRequestDto>> findAll() {
@@ -46,6 +51,12 @@ public class RequestController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<WorkerDto>> findWorkers() {
         return ResponseEntity.ok(requestService.findWorkers());
+    }
+
+    @PostMapping("/workers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WorkerDto> createWorker(@RequestBody WorkerCreateDto worker) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(requestService.createWorker(worker));
     }
 
     /** Devuelve exclusivamente el perfil de trabajador asociado a la sesión autenticada. */
@@ -150,13 +161,40 @@ public class RequestController {
             @PathVariable Long id,
             @RequestParam String department,
             @RequestParam(required = false) Long workerId,
-            Authentication authentication) {
+            Authentication authentication,
+            @RequestBody(required = false) TaskResolutionDto resolution) {
         if (isAdmin(authentication)) {
             Long selectedWorkerId = requireWorkerId(workerId);
-            return ResponseEntity.ok(requestService.resolve(
-                    id, department, selectedWorkerId, authentication.getName()));
+            return ResponseEntity.ok(requestService.resolveWithDestinations(
+                    id, department, selectedWorkerId, authentication.getName(), resolution));
         }
-        return ResponseEntity.ok(requestService.resolveForUser(id, department, authentication.getName()));
+        return ResponseEntity.ok(requestService.resolveWithDestinationsForUser(
+                id, department, authentication.getName(), resolution));
+    }
+
+    @PostMapping("/worker-requests/{id}/attempt")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
+    public ResponseEntity<WorkerRequestDto> registerAttempt(
+            @PathVariable Long id,
+            @RequestParam String department,
+            @RequestParam(required = false) Long workerId,
+            @RequestBody TaskAttemptDto attempt,
+            Authentication authentication) {
+        if (isAdmin(authentication)) {
+            return ResponseEntity.ok(requestService.registerAttempt(
+                    id, department, requireWorkerId(workerId), authentication.getName(), attempt));
+        }
+        return ResponseEntity.ok(requestService.registerAttemptForUser(
+                id, department, authentication.getName(), attempt));
+    }
+
+    @PutMapping("/admin/requests/{id}/priority")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<AdminRequestDto> setPriority(
+            @PathVariable Long id,
+            @RequestParam String priority,
+            Principal principal) {
+        return ResponseEntity.ok(requestService.setPriority(id, priority, principal.getName()));
     }
 
     private boolean isAdmin(Authentication authentication) {
