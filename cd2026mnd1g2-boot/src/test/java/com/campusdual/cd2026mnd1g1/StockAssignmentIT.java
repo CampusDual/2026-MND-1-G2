@@ -22,6 +22,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -234,6 +235,57 @@ class StockAssignmentIT {
                         movement.getServiceRequest() == null ? null
                                 : movement.getServiceRequest().getServiceRequestId())))
                 .isEmpty();
+    }
+
+    @Test
+    void housekeepingRequestsUsePhysicalProductsAndCleaningServicesHaveNoStockAssociation() {
+        Map<String, String> expectedProducts = Map.ofEntries(
+                Map.entry("Toalla de baño.", "Toalla de baño"),
+                Map.entry("Toalla de mano.", "Toalla de mano"),
+                Map.entry("Alfombrilla de baño.", "Alfombrilla de baño"),
+                Map.entry("Albornoz.", "Albornoz"),
+                Map.entry("Almohada adicional.", "Almohadas"),
+                Map.entry("Manta adicional.", "Mantas"),
+                Map.entry("Cambio de sábanas.", "Sábanas"),
+                Map.entry("Cambio de funda de almohada.", "Fundas de almohada"),
+                Map.entry("Gel.", "Gel"),
+                Map.entry("Champú.", "Champú"),
+                Map.entry("Jabón.", "Jabón"),
+                Map.entry("Papel higiénico.", "Papel higiénico"),
+                Map.entry("Kit dental.", "Kit dental"),
+                Map.entry("Perchas.", "Perchas"),
+                Map.entry("Bolsas de lavandería.", "Bolsas de lavandería"));
+
+        for (Map.Entry<String, String> expected : expectedProducts.entrySet()) {
+            RequestSubcategoryEntity subcategory = findServiceSubcategory(expected.getKey());
+            assertThat(stockRepository.findAllBySubcategorySubcategoryId(
+                    subcategory.getSubcategoryId()))
+                    .extracting(StockEntity::getName)
+                    .containsExactly(expected.getValue());
+        }
+
+        for (String serviceName : new String[]{
+                "Limpieza adicional del camarote.",
+                "Repaso del baño.",
+                "Retirada de basura.",
+                "Cambio de papeleras.",
+                "Otros amenities disponibles."}) {
+            RequestSubcategoryEntity subcategory = findServiceSubcategory(serviceName);
+            assertThat(stockRepository.findAllBySubcategorySubcategoryId(
+                    subcategory.getSubcategoryId()))
+                    .isEmpty();
+            assertThat(stockRepository.findBySubcategorySubcategoryId(
+                    subcategory.getSubcategoryId()))
+                    .isEmpty();
+        }
+    }
+
+    private RequestSubcategoryEntity findServiceSubcategory(String name) {
+        return subcategoryRepository.findAll().stream()
+                .filter(subcategory -> "SERVICE".equals(subcategory.getCategory().getType())
+                        && name.equals(subcategory.getName()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Falta la subcategoría de servicio " + name));
     }
 
     private ServiceRequestEntity createRequest(RequestSubcategoryEntity subcategory, int quantity) {

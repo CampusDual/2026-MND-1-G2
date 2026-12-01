@@ -30,6 +30,8 @@ export class AdminComponent implements OnInit {
   workerPassword = '';
   workerDepartment: 'HOUSEKEEPING' | 'MANTENIMIENTO' = 'HOUSEKEEPING';
   isCreatingWorker = false;
+  editingWorkerId: number | null = null;
+  workerEditPassword = '';
 
   constructor(
     private readonly authService: AuthService,
@@ -74,6 +76,7 @@ export class AdminComponent implements OnInit {
   assign(request: AdminRequest): void {
     const workerId = this.workerSelections[request.serviceRequestId];
     if (workerId === null || workerId === undefined || request.status === 'RESOLVED'
+      || request.status === 'CANCELLED'
       || this.savingRequests[request.serviceRequestId]) {
       return;
     }
@@ -97,6 +100,7 @@ export class AdminComponent implements OnInit {
   canAssign(request: AdminRequest): boolean {
     const selectedWorkerId = this.workerSelections[request.serviceRequestId];
     return request.status !== 'RESOLVED'
+      && request.status !== 'CANCELLED'
       && selectedWorkerId !== null
       && selectedWorkerId !== undefined
       && selectedWorkerId !== request.workerId
@@ -108,7 +112,8 @@ export class AdminComponent implements OnInit {
       PENDING: 'Pendiente de asignación',
       ASSIGNED: 'Pendiente',
       IN_PROGRESS: 'En curso',
-      RESOLVED: 'Finalizada'
+      RESOLVED: 'Completada',
+      CANCELLED: 'Cancelada'
     };
     return labels[status] ?? status;
   }
@@ -119,9 +124,64 @@ export class AdminComponent implements OnInit {
 
   openWorkerForm(): void {
     this.showWorkerForm = true;
+    this.editingWorkerId = null;
     this.workerName = '';
     this.workerPassword = '';
     this.workerDepartment = 'HOUSEKEEPING';
+  }
+
+  editWorker(worker: Worker): void {
+    this.editingWorkerId = worker.workerId;
+    this.workerName = worker.username;
+    this.workerPassword = '';
+    this.workerEditPassword = '';
+    this.workerDepartment = worker.department;
+    this.showWorkerForm = true;
+  }
+
+  saveWorker(): void {
+    if (this.editingWorkerId === null) {
+      this.createWorker();
+      return;
+    }
+    if (!this.workerName.trim()) {
+      this.errorMessage = 'Indica el nombre del trabajador.';
+      return;
+    }
+    this.isCreatingWorker = true;
+    this.requestService.updateWorker(this.editingWorkerId, {
+      name: this.workerName.trim(),
+      password: this.workerEditPassword || null,
+      department: this.workerDepartment,
+      active: true
+    }).subscribe({
+      next: () => {
+        this.isCreatingWorker = false;
+        this.editingWorkerId = null;
+        this.showWorkerForm = false;
+        this.successMessage = 'Trabajador actualizado correctamente.';
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isCreatingWorker = false;
+        this.errorMessage = this.readError(error, 'No se ha podido actualizar el trabajador.');
+      }
+    });
+  }
+
+  deactivateWorker(worker: Worker): void {
+    if (!confirm(`¿Confirmas que quieres desactivar a ${worker.username}?`)) {
+      return;
+    }
+    this.requestService.deactivateWorker(worker.workerId).subscribe({
+      next: () => {
+        this.successMessage = 'Trabajador desactivado correctamente.';
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido desactivar al trabajador.');
+      }
+    });
   }
 
   createWorker(): void {

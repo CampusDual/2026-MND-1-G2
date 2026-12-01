@@ -29,7 +29,7 @@ export interface ServiceRequest {
   subcategory: RequestSubcategory;
   quantity: number | null;
   preferredDelivery: string | null;
-  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED' | 'CANCELLED';
   createdAt: string;
   updatedAt: string;
   statusHistory: { previousStatus: string | null; newStatus: string; changedAt: string }[];
@@ -40,6 +40,8 @@ export interface ServiceRequestCreate {
   subcategoryId: number;
   quantity: number | null;
   preferredDelivery: string | null;
+  cabinNumber: number | null;
+  description: string | null;
 }
 
 export type WorkerDepartment = 'HOUSEKEEPING' | 'MANTENIMIENTO';
@@ -54,7 +56,7 @@ export interface WorkerRequest {
   priority: string;
   attemptCount: number;
   cannotCompleteReason: string | null;
-  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED' | 'CANCELLED';
   products: WorkerTaskProduct[];
 }
 
@@ -69,6 +71,7 @@ export interface Worker {
   workerId: number;
   username: string;
   department: WorkerDepartment;
+  active: boolean;
 }
 
 export interface AdminRequest {
@@ -80,7 +83,7 @@ export interface AdminRequest {
   description: string;
   quantity: number | null;
   preferredDelivery: string | null;
-  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CANCELLED';
   createdAt: string;
   updatedAt: string;
   workerId: number | null;
@@ -94,12 +97,15 @@ export interface AdminRequest {
 
 export interface TaskProductDestination {
   productId: number;
+  deliveredQuantity: number;
+  collectedQuantity: number;
   laundryQuantity: number;
   disposalQuantity: number;
 }
 
 export interface TaskResolution {
   deliveredQuantity: number | null;
+  collectedQuantity: number | null;
   products: TaskProductDestination[];
   idempotencyKey: string;
 }
@@ -141,6 +147,19 @@ export class RequestService {
 
   createWorker(name: string, password: string, department: WorkerDepartment): Observable<Worker> {
     return this.http.post<Worker>('/api/workers', { name, password, department }, { headers: this.headers() });
+  }
+
+  updateWorker(workerId: number, request: {
+    name: string;
+    password: string | null;
+    department: WorkerDepartment;
+    active: boolean;
+  }): Observable<Worker> {
+    return this.http.put<Worker>(`/api/workers/${workerId}`, request, { headers: this.headers() });
+  }
+
+  deactivateWorker(workerId: number): Observable<Worker> {
+    return this.http.post<Worker>(`/api/workers/${workerId}/deactivate`, {}, { headers: this.headers() });
   }
 
   getCurrentWorker(): Observable<Worker> {
@@ -203,6 +222,10 @@ export class RequestService {
       `/api/admin/requests/${requestId}/priority?priority=${priority}`,
       {},
       { headers: this.headers() });
+  }
+
+  cancelRequest(requestId: number): Observable<ServiceRequest> {
+    return this.http.post<ServiceRequest>(`/api/requests/${requestId}/cancel`, {}, { headers: this.headers() });
   }
 
   private headers(): HttpHeaders {

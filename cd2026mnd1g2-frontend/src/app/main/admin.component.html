@@ -31,10 +31,14 @@
 
     @if (showWorkerForm) {
       <section class="request-section">
-        <h2>Nuevo trabajador</h2>
+        <h2>{{ editingWorkerId === null ? 'Nuevo trabajador' : 'Editar trabajador' }}</h2>
         <div class="assignment-controls">
           <label><span>Nombre</span><input [(ngModel)]="workerName" name="workerName"></label>
-          <label><span>Contraseña</span><input type="password" [(ngModel)]="workerPassword" name="workerPassword"></label>
+          @if (editingWorkerId === null) {
+            <label><span>Contraseña</span><input type="password" [(ngModel)]="workerPassword" name="workerPassword"></label>
+          } @else {
+            <label><span>Nueva contraseña (opcional)</span><input type="password" [(ngModel)]="workerEditPassword" name="workerEditPassword"></label>
+          }
           <label>
             <span>Departamento</span>
             <select [(ngModel)]="workerDepartment" name="workerDepartment">
@@ -42,10 +46,27 @@
               <option value="MANTENIMIENTO">Mantenimiento</option>
             </select>
           </label>
-          <button type="button" class="assign-button" [disabled]="isCreatingWorker" (click)="createWorker()">Crear trabajador</button>
+          <button type="button" class="assign-button" [disabled]="isCreatingWorker" (click)="saveWorker()">
+            {{ editingWorkerId === null ? 'Crear trabajador' : 'Guardar cambios' }}
+          </button>
         </div>
       </section>
     }
+
+    <section class="request-section">
+      <h2>Trabajadores <span>{{ workers.length }}</span></h2>
+      <div class="worker-list">
+        @for (worker of workers; track worker.workerId) {
+          <article class="worker-row">
+            <div><strong>{{ worker.username }}</strong><span>{{ worker.department }}</span></div>
+            <div class="worker-actions">
+              <button type="button" class="assign-button" (click)="editWorker(worker)">Editar</button>
+              <button type="button" class="deactivate-button" (click)="deactivateWorker(worker)">Desactivar</button>
+            </div>
+          </article>
+        }
+      </div>
+    </section>
 
     <section class="request-section">
       <h2>Sin asignar <span>{{ unassignedRequests.length }}</span></h2>

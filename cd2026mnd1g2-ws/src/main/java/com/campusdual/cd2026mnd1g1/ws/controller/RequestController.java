@@ -16,12 +16,12 @@ public class RequestController {
     private final RequestService requestService;
     public RequestController(RequestService requestService) { this.requestService = requestService; }
     @GetMapping("/categories")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<List<RequestCategoryDto>> categories(@RequestParam String type) {
         return ResponseEntity.ok(requestService.findCategories(type));
     }
     @GetMapping("/categories/{categoryId}/subcategories")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<List<RequestSubcategoryDto>> subcategories(@PathVariable Long categoryId) {
         return ResponseEntity.ok(requestService.findSubcategories(categoryId));
     }
@@ -41,9 +41,17 @@ public class RequestController {
         return ResponseEntity.ok(requestService.findAll());
     }
     @GetMapping("/requests/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<ServiceRequestDto> findById(@PathVariable Long id) {
         return ResponseEntity.ok(requestService.findById(id));
+    }
+
+    @PostMapping("/requests/{id}/cancel")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ServiceRequestDto> cancel(
+            @PathVariable Long id,
+            Principal principal) {
+        return ResponseEntity.ok(requestService.cancelOwnedRequest(id, principal.getName()));
     }
 
     /** Devuelve la lista de trabajadores disponibles para la pantalla de tareas. */
@@ -57,6 +65,20 @@ public class RequestController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<WorkerDto> createWorker(@RequestBody WorkerCreateDto worker) {
         return ResponseEntity.status(HttpStatus.CREATED).body(requestService.createWorker(worker));
+    }
+
+    @PutMapping("/workers/{workerId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WorkerDto> updateWorker(
+            @PathVariable Long workerId,
+            @RequestBody WorkerUpdateDto worker) {
+        return ResponseEntity.ok(requestService.updateWorker(workerId, worker));
+    }
+
+    @PostMapping("/workers/{workerId}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WorkerDto> deactivateWorker(@PathVariable Long workerId) {
+        return ResponseEntity.ok(requestService.deactivateWorker(workerId));
     }
 
     /** Devuelve exclusivamente el perfil de trabajador asociado a la sesión autenticada. */

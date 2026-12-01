@@ -44,7 +44,10 @@
     </section>
   }
   @if (screen === 'request-detail' && selectedRequest) {
-    <section class="card"><button class="back" (click)="showRequests()">← Mis solicitudes</button><h1>Detalle de la petición</h1><p><strong>{{ selectedRequest.subcategory.name }}</strong></p><p>Camarote: {{ selectedRequest.cabinNumber }}</p><p>Estado: <strong>{{ statusLabel(selectedRequest.status) }}</strong></p><p>Creada: {{ selectedRequest.createdAt | date:'short' }}</p>
+    <section class="card"><button class="back" (click)="showRequests()">← Mis solicitudes</button><h1>Detalle de la solicitud</h1><p><strong>{{ selectedRequest.subcategory.name }}</strong></p><p>Camarote: {{ selectedRequest.cabinNumber }}</p><p>Estado: <strong>{{ statusLabel(selectedRequest.status) }}</strong></p><p>Creada: {{ selectedRequest.createdAt | date:'short' }}</p>
+      @if (selectedRequest.status === 'PENDING' || selectedRequest.status === 'ASSIGNED') {
+        <button type="button" class="cancel-button" [disabled]="isLoading" (click)="cancelRequest(selectedRequest)">Cancelar solicitud</button>
+      }
       <h2>Historial</h2>@for (history of selectedRequest.statusHistory; track history.changedAt) { <p>{{ statusLabel(history.newStatus) }} · {{ history.changedAt | date:'short' }}</p> }
     </section>
   }

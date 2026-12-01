@@ -287,6 +287,27 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/requests/{id}/cancel:
+    post:
+      tags: [Requests]
+      summary: Cancela una solicitud propia pendiente o asignada
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Solicitud cancelada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceRequestDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
   /api/workers:
     get:
       tags: [Workers]
@@ -320,6 +341,40 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/workers/{workerId}:
+    put:
+      tags: [Workers]
+      summary: Edita los datos y el departamento de un trabajador
+      parameters:
+        - in: path
+          name: workerId
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkerUpdateDto' }
+      responses:
+        '200': { description: Trabajador actualizado }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/workers/{workerId}/deactivate:
+    post:
+      tags: [Workers]
+      summary: Desactiva un trabajador conservando su histórico
+      parameters:
+        - in: path
+          name: workerId
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200': { description: Trabajador desactivado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/workers/me:
     get:
       tags: [Workers]
@@ -802,6 +857,14 @@ components:
         name: { type: string, minLength: 1, maxLength: 80 }
         password: { type: string, minLength: 8, maxLength: 120 }
         department: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+    WorkerUpdateDto:
+      type: object
+      required: [name, department, active]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        password: { type: string, minLength: 8, maxLength: 120, nullable: true }
+        department: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+        active: { type: boolean }
     TaskAttemptDto:
       type: object
       required: [reason, resolved, idempotencyKey]
@@ -848,7 +911,7 @@ components:
       type: object
       required: [movementType, quantity, idempotencyKey]
       properties:
-        movementType: { type: string, enum: [STOCK_ENTRY, CONSUMPTION, TO_LAUNDRY, FROM_LAUNDRY, DISPOSAL] }
+        movementType: { type: string, enum: [STOCK_ENTRY, CONSUMPTION, TO_LAUNDRY, FROM_LAUNDRY, DISPOSAL, DELIVERY_TO_CABIN, COLLECTION_TO_LAUNDRY, COLLECTION_TO_DISPOSAL] }
         quantity: { type: integer, minimum: 1 }
         sourceState: { type: string, enum: [WAREHOUSE, LAUNDRY], nullable: true }
         reason: { type: string, minLength: 1, maxLength: 255, nullable: true }
@@ -890,11 +953,12 @@ components:
         nextTotal: { type: integer, minimum: 0 }
     WorkerDto:
       type: object
-      required: [workerId, username, department]
+      required: [workerId, username, department, active]
       properties:
         workerId: { type: integer, format: int64, minimum: 1 }
         username: { type: string, minLength: 1, maxLength: 80 }
         department: { type: string, enum: [HOUSEKEEPING, MANTENIMIENTO] }
+        active: { type: boolean }
     WorkerAssignmentDto:
       type: object
       required: [workerId]
@@ -921,7 +985,7 @@ components:
         description: { type: string }
         quantity: { type: integer, minimum: 1, nullable: true }
         preferredDelivery: { type: string, maxLength: 40, nullable: true }
-        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, RESOLVED] }
+        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, PARTIAL, CANNOT_COMPLETE, RESOLVED, CANCELLED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         workerId: { type: integer, format: int64, minimum: 1, nullable: true }
@@ -935,7 +999,7 @@ components:
         itemName: { type: string, minLength: 1 }
         subcategoryId: { type: integer, format: int64, minimum: 1 }
         quantity: { type: integer, minimum: 1, nullable: true }
-        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, RESOLVED] }
+        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, PARTIAL, CANNOT_COMPLETE, RESOLVED, CANCELLED] }
     UserDto:
       type: object
       required:
@@ -1069,6 +1133,8 @@ components:
         subcategoryId: { type: integer, format: int64, minimum: 1 }
         quantity: { type: integer, minimum: 1 }
         preferredDelivery: { type: string, enum: [ASAP, NEXT_SHIFT] }
+        cabinNumber: { type: integer, minimum: 1, nullable: true }
+        description: { type: string, maxLength: 255, nullable: true }
     ServiceRequestDto:
       type: object
       properties:
@@ -1078,7 +1144,7 @@ components:
         subcategory: { $ref: '#/components/schemas/RequestSubcategoryDto' }
         quantity: { type: integer, minimum: 1, nullable: true }
         preferredDelivery: { type: string, nullable: true }
-        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, RESOLVED] }
+        status: { type: string, enum: [PENDING, ASSIGNED, IN_PROGRESS, PARTIAL, CANNOT_COMPLETE, RESOLVED, CANCELLED] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         statusHistory:

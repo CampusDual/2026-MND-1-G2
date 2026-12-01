@@ -48,11 +48,15 @@ export class WorkersComponent implements OnInit {
   incidentCategoryId: number | null = null;
   incidentSubcategoryId: number | null = null;
   incidentDescription = '';
+  incidentCabinNumber: number | null = 405;
   attemptReason: Record<number, string> = {};
   attemptComment: Record<number, string> = {};
   deliveredQuantities: Record<number, number> = {};
+  collectedQuantities: Record<number, number> = {};
   laundryQuantities: Record<number, Record<number, number>> = {};
   disposalQuantities: Record<number, Record<number, number>> = {};
+  priorityFilter: 'ALL' | 'URGENTE' | 'ALTA' | 'NORMAL' | 'BAJA' = 'ALL';
+  resolvingRequests: Record<number, boolean> = {};
 
   constructor(
     private readonly authService: AuthService,
@@ -125,6 +129,14 @@ export class WorkersComponent implements OnInit {
     this.loadRequests();
   }
 
+  get visiblePending(): WorkerRequest[] {
+    return this.filterByPriority(this.pending);
+  }
+
+  get visibleInProgress(): WorkerRequest[] {
+    return this.filterByPriority(this.inProgress);
+  }
+
   loadRequests(): void {
     if (!this.department || this.selectedWorkerId === null) {
       return;
@@ -181,13 +193,20 @@ export class WorkersComponent implements OnInit {
     if (!this.department || this.selectedWorkerId === null) {
       return;
     }
+    if (this.resolvingRequests[request.serviceRequestId]) {
+      return;
+    }
+    this.resolvingRequests[request.serviceRequestId] = true;
     const delivered = this.deliveredQuantities[request.serviceRequestId]
       ?? request.quantity ?? null;
     const resolution: TaskResolution = {
       deliveredQuantity: delivered,
+      collectedQuantity: this.collectedQuantities[request.serviceRequestId] ?? 0,
       idempotencyKey: crypto.randomUUID(),
       products: request.products.map((product) => ({
         productId: product.productId,
+        deliveredQuantity: delivered ?? 0,
+        collectedQuantity: this.collectedQuantities[request.serviceRequestId] ?? 0,
         laundryQuantity: this.laundryQuantities[request.serviceRequestId]?.[product.productId] ?? 0,
         disposalQuantity: this.disposalQuantities[request.serviceRequestId]?.[product.productId] ?? 0
       }))
@@ -198,8 +217,12 @@ export class WorkersComponent implements OnInit {
       resolution,
       this.isAdmin ? this.selectedWorkerId : undefined
     ).subscribe({
-      next: () => this.loadRequests(),
+      next: () => {
+        this.resolvingRequests[request.serviceRequestId] = false;
+        this.loadRequests();
+      },
       error: (error: HttpErrorResponse) => {
+        this.resolvingRequests[request.serviceRequestId] = false;
         this.errorMessage = this.readError(error, 'No se ha podido finalizar la solicitud.');
       }
     });
@@ -294,7 +317,9 @@ export class WorkersComponent implements OnInit {
       categoryId: this.incidentCategoryId,
       subcategoryId: this.incidentSubcategoryId,
       quantity: null,
-      preferredDelivery: this.incidentDescription.trim() || null
+      preferredDelivery: null,
+      cabinNumber: this.incidentCabinNumber,
+      description: this.incidentDescription.trim() || null
     }).subscribe({
       next: () => {
         this.showIncidentForm = false;
@@ -339,6 +364,16 @@ export class WorkersComponent implements OnInit {
       RESOLVED: 'Finalizada'
     };
     return labels[status] ?? status;
+  }
+
+  priorityLabel(priority: string): string {
+    const labels: Record<string, string> = {
+      URGENTE: 'Urgente',
+      ALTA: 'Alta',
+      NORMAL: 'Normal',
+      BAJA: 'Baja'
+    };
+    return labels[priority] ?? 'Normal';
   }
 
   backToDepartments(): void {
@@ -397,6 +432,13 @@ export class WorkersComponent implements OnInit {
   selectedInventoryProduct(requestId: number): StockProduct | null {
     const productId = this.inventoryProductIds[requestId];
     return productId === undefined || productId === null ? null : this.findInventoryProduct(productId);
+  }
+
+  private filterByPriority(requests: WorkerRequest[]): WorkerRequest[] {
+    if (this.priorityFilter === 'ALL') {
+      return requests;
+    }
+    return requests.filter((request) => request.priority === this.priorityFilter);
   }
 
   private findInventoryProduct(productId: number): StockProduct | null {

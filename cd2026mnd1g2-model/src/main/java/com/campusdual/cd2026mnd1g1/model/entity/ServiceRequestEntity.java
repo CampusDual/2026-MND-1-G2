@@ -17,8 +17,14 @@ public class ServiceRequestEntity {
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "subcategory_id", nullable = false)
     private RequestSubcategoryEntity subcategory;
     private Integer quantity;
+    @Column(length = 255)
+    private String description;
     @Column(name = "delivered_quantity")
     private Integer deliveredQuantity;
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+    @Column(name = "cancelled_by", length = 80)
+    private String cancelledBy;
     @Column(name = "priority", nullable = false)
     private String priority = "NORMAL";
     @Column(name = "automatic_priority", nullable = false)
@@ -48,8 +54,14 @@ public class ServiceRequestEntity {
     public void setSubcategory(RequestSubcategoryEntity subcategory) { this.subcategory = subcategory; }
     public Integer getQuantity() { return quantity; }
     public void setQuantity(Integer quantity) { this.quantity = quantity; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
     public Integer getDeliveredQuantity() { return deliveredQuantity; }
     public void setDeliveredQuantity(Integer deliveredQuantity) { this.deliveredQuantity = deliveredQuantity; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
+    public void setCancelledAt(LocalDateTime cancelledAt) { this.cancelledAt = cancelledAt; }
+    public String getCancelledBy() { return cancelledBy; }
+    public void setCancelledBy(String cancelledBy) { this.cancelledBy = cancelledBy; }
     public String getPriority() { return priority; }
     public void setPriority(String priority) { this.priority = priority; }
     public String getAutomaticPriority() { return automaticPriority; }

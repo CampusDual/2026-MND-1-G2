@@ -78,12 +78,16 @@ public class RequestServiceImpl implements RequestService {
                 .orElseThrow(() -> new IllegalArgumentException("La subcategoria no existe"));
         if (!Objects.equals(subcategory.getCategory().getCategoryId(), category.getCategoryId()))
             throw new IllegalArgumentException("La subcategoria no pertenece a la categoria");
-        CabinEntity cabin = cabinRepository.findAll().stream().findFirst()
-                .orElseThrow(() -> new IllegalStateException("No hay camarote ficticio configurado"));
+        Integer cabinNumber = request.cabinNumber() == null ? DEMO_CABIN_NUMBER : request.cabinNumber();
+        CabinEntity cabin = cabinRepository.findAll().stream()
+                .filter(item -> Objects.equals(item.getCabinNumber(), cabinNumber))
+                .findFirst()
+                .orElseGet(() -> cabinRepository.save(createCabin(cabinNumber)));
         LocalDateTime now = LocalDateTime.now();
         ServiceRequestEntity entity = new ServiceRequestEntity();
         entity.setCabin(cabin); entity.setCategory(category); entity.setSubcategory(subcategory);
         entity.setQuantity(request.quantity()); entity.setPreferredDelivery(request.preferredDelivery());
+        entity.setDescription(normalizeDescription(request.description()));
         String automaticPriority = calculatePriority(category, subcategory);
         entity.setAutomaticPriority(automaticPriority);
         entity.setPriority(automaticPriority);
@@ -115,11 +119,12 @@ public class RequestServiceImpl implements RequestService {
     @Transactional(readOnly = true)
     public List<WorkerDto> findWorkers() {
         return workerRepository.findAll().stream()
+                .filter(worker -> Boolean.TRUE.equals(worker.getUser().getEnabled()))
                 .filter(worker -> worker.getUser().getRoles().stream()
                         .anyMatch(role -> "ROLE_WORKER".equals(role.getName())))
                 .sorted(Comparator.comparing(worker -> worker.getUser().getUsername()))
                 .map(worker -> new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
-                        normalizeDepartment(worker.getDepartment())))
+                        normalizeDepartment(worker.getDepartment()), worker.getUser().getEnabled()))
                 .toList();
     }
 
@@ -128,7 +133,7 @@ public class RequestServiceImpl implements RequestService {
     public WorkerDto findCurrentWorker(String username) {
         WorkerEntity worker = findWorkerByUsername(username);
         return new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
-                normalizeDepartment(worker.getDepartment()));
+                normalizeDepartment(worker.getDepartment()), worker.getUser().getEnabled());
     }
 
     @Override
@@ -162,7 +167,50 @@ public class RequestServiceImpl implements RequestService {
         worker.setUser(user);
         worker.setDepartment(department);
         worker = workerRepository.save(worker);
-        return new WorkerDto(worker.getWorkerId(), user.getUsername(), department);
+        return new WorkerDto(worker.getWorkerId(), user.getUsername(), department, user.getEnabled());
+    }
+
+    @Override
+    public WorkerDto updateWorker(Long workerId, WorkerUpdateDto request) {
+        WorkerEntity worker = workerRepository.findById(workerId)
+                .orElseThrow(() -> new WorkerNotFoundException(workerId == null ? "" : workerId.toString()));
+        if (request == null) {
+            throw new IllegalArgumentException("Los datos del trabajador son obligatorios");
+        }
+        if (request.name() != null && !request.name().isBlank()) {
+            String username = request.name().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", ".");
+            if (!username.equals(worker.getUser().getUsername())
+                    && userRepository.existsByUsername(username)) {
+                throw new RequestConflictException("Ya existe un usuario con ese nombre");
+            }
+            worker.getUser().setUsername(username);
+        }
+        if (request.password() != null && !request.password().isBlank()) {
+            if (request.password().length() < 8) {
+                throw new IllegalArgumentException("La contraseña debe tener al menos 8 caracteres");
+            }
+            worker.getUser().setPassword(passwordEncoder.encode(request.password()));
+        }
+        if (request.department() != null) {
+            worker.setDepartment(normalizeDepartment(request.department()));
+        }
+        if (request.active() != null) {
+            worker.getUser().setEnabled(request.active());
+        }
+        workerRepository.save(worker);
+        userRepository.save(worker.getUser());
+        return new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
+                normalizeDepartment(worker.getDepartment()), worker.getUser().getEnabled());
+    }
+
+    @Override
+    public WorkerDto deactivateWorker(Long workerId) {
+        WorkerEntity worker = workerRepository.findById(workerId)
+                .orElseThrow(() -> new WorkerNotFoundException(workerId == null ? "" : workerId.toString()));
+        worker.getUser().setEnabled(false);
+        userRepository.save(worker.getUser());
+        return new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
+                normalizeDepartment(worker.getDepartment()), false);
     }
 
     @Override
@@ -257,6 +305,7 @@ public class RequestServiceImpl implements RequestService {
                 requestId, department, workerId, username,
                 new TaskResolutionDto(
                         null,
+                        null,
                         List.of(),
                         "resolve-" + requestId + "-" + System.nanoTime()));
     }
@@ -304,27 +353,62 @@ public class RequestServiceImpl implements RequestService {
                                 "Falta la distribución del producto " + product.getName()));
                 int laundryQuantity = destination.laundryQuantity() == null ? 0 : destination.laundryQuantity();
                 int disposalQuantity = destination.disposalQuantity() == null ? 0 : destination.disposalQuantity();
+                int deliveredQuantity = destination.deliveredQuantity() == null
+                        ? (delivered == null ? 0 : delivered) : destination.deliveredQuantity();
+                int collectedQuantity = destination.collectedQuantity() == null
+                        ? (laundryQuantity + disposalQuantity) : destination.collectedQuantity();
+
                 if (laundryQuantity < 0 || disposalQuantity < 0
-                        || laundryQuantity + disposalQuantity != requested) {
+                        || deliveredQuantity < 0 || collectedQuantity < 0) {
+                    throw new IllegalArgumentException("Las cantidades de material no pueden ser negativas");
+                }
+                if (collectedQuantity != laundryQuantity + disposalQuantity) {
                     throw new IllegalArgumentException(
-                            "La suma de lavandería y desecho debe coincidir con la cantidad requerida");
+                            "La cantidad recogida debe coincidir con lavandería más desecho");
                 }
-                if (laundryQuantity > 0) {
-                    if (!"REUSABLE".equals(product.getStockType())) {
-                        throw new RequestConflictException(
-                                "Los productos consumibles no pueden enviarse a lavandería");
+
+                if ("REUSABLE".equals(product.getStockType())) {
+                    if (deliveredQuantity > requested || collectedQuantity > requested) {
+                        throw new IllegalArgumentException(
+                                "Las cantidades entregadas o recogidas no pueden superar la solicitada");
                     }
-                    stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
-                            "TO_LAUNDRY", laundryQuantity, null, null,
-                            resolution.idempotencyKey() + "-laundry-" + product.getProductId(),
-                            request.getServiceRequestId()), username, worker.getWorkerId());
-                }
-                if (disposalQuantity > 0) {
-                    stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
-                            "DISPOSAL", disposalQuantity,
-                            "WAREHOUSE", "Deteriorado",
-                            resolution.idempotencyKey() + "-disposal-" + product.getProductId(),
-                            request.getServiceRequestId()), username, worker.getWorkerId());
+                    if (deliveredQuantity > 0) {
+                        stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                                "DELIVERY_TO_CABIN", deliveredQuantity, "WAREHOUSE", "Entrega al camarote",
+                                resolution.idempotencyKey() + "-delivery-" + product.getProductId(),
+                                request.getServiceRequestId()), username, worker.getWorkerId());
+                    }
+                    if (laundryQuantity > 0) {
+                        stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                                "COLLECTION_TO_LAUNDRY", laundryQuantity, null, "Recogida para lavandería",
+                                resolution.idempotencyKey() + "-collected-laundry-" + product.getProductId(),
+                                request.getServiceRequestId()), username, worker.getWorkerId());
+                    }
+                    if (disposalQuantity > 0) {
+                        stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                                "COLLECTION_TO_DISPOSAL", disposalQuantity, null, "Recogida y baja",
+                                resolution.idempotencyKey() + "-collected-disposal-" + product.getProductId(),
+                                request.getServiceRequestId()), username, worker.getWorkerId());
+                    }
+                } else {
+                    int processedQuantity = delivered == null ? requested : delivered;
+                    if (disposalQuantity > processedQuantity) {
+                        throw new IllegalArgumentException(
+                                "El desecho no puede superar la cantidad entregada");
+                    }
+                    if (disposalQuantity > 0) {
+                        stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                                "DISPOSAL", disposalQuantity, "WAREHOUSE", "Desecho",
+                                resolution.idempotencyKey() + "-disposal-" + product.getProductId(),
+                                request.getServiceRequestId()), username, worker.getWorkerId());
+                    }
+                    int consumptionQuantity = processedQuantity - disposalQuantity;
+                    if (consumptionQuantity > 0) {
+                        stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
+                                "CONSUMPTION", consumptionQuantity, null, null,
+                                resolution.idempotencyKey() + "-consumption-" + product.getProductId(),
+                                request.getServiceRequestId()), username, worker.getWorkerId());
+                    }
                 }
             }
         }
@@ -379,6 +463,27 @@ public class RequestServiceImpl implements RequestService {
         request.setPriority(priority);
         request.setPriorityManuallyChanged(true);
         return mapAdminRequest(requestRepository.save(request));
+    }
+
+    @Override
+    public ServiceRequestDto cancelOwnedRequest(Long requestId, String username) {
+        if (requestId == null || requestId <= 0) {
+            throw new IllegalArgumentException("La solicitud no es válida");
+        }
+        ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
+                .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        if (!DEMO_CABIN_NUMBER.equals(request.getCabin().getCabinNumber())) {
+            throw new RequestConflictException("Solo puedes cancelar solicitudes de tu camarote");
+        }
+        if (!List.of(PENDING, ASSIGNED).contains(request.getStatus())) {
+            throw new RequestConflictException(
+                    "Solo se puede cancelar una solicitud pendiente o asignada");
+        }
+        transition(request, "CANCELLED");
+        request.setCancelledAt(LocalDateTime.now());
+        request.setCancelledBy(username);
+        request = requestRepository.save(request);
+        return mapRequest(request);
     }
 
     private RequestCategoryDto mapCategory(RequestCategoryEntity category) {
@@ -537,5 +642,22 @@ public class RequestServiceImpl implements RequestService {
             return "NORMAL";
         }
         return "BAJA";
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null || description.isBlank()) {
+            return null;
+        }
+        String normalized = description.trim().replaceAll("\\s+", " ");
+        return normalized.length() <= 255 ? normalized : normalized.substring(0, 255);
+    }
+
+    private CabinEntity createCabin(Integer cabinNumber) {
+        if (cabinNumber == null || cabinNumber <= 0) {
+            throw new IllegalArgumentException("El número de camarote no es válido");
+        }
+        CabinEntity cabin = new CabinEntity();
+        cabin.setCabinNumber(cabinNumber);
+        return cabin;
     }
 }

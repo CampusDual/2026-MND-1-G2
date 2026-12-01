@@ -96,8 +96,8 @@ public class StockServiceImpl implements StockService {
     public StockProductDto moveLaundry(LaundryMoveDto request, String actorUsername) {
         validateActor(actorUsername);
         workerRepository.findByUserUsername(actorUsername).ifPresent(worker -> {
-            if (!"HOUSEKEEPING".equals(normalizeDepartment(worker.getDepartment()))) {
-                throw new RequestConflictException("Solo Housekeeping puede gestionar la lavandería");
+            if (!Boolean.TRUE.equals(worker.getUser().getEnabled())) {
+                throw new RequestConflictException("El trabajador está desactivado");
             }
         });
         if (request == null || request.productId() == null
@@ -337,6 +337,31 @@ public class StockServiceImpl implements StockService {
                 }
                 nextTotal -= quantity;
             }
+            case "DELIVERY_TO_CABIN" -> {
+                requireReusable(product);
+                requireAvailable(product, previousWarehouse, quantity);
+                nextWarehouse -= quantity;
+                product.setInUseUnits(addUnits(
+                        product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity));
+            }
+            case "COLLECTION_TO_LAUNDRY" -> {
+                requireReusable(product);
+                requireAvailable(product,
+                        product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity);
+                product.setInUseUnits(
+                        (product.getInUseUnits() == null ? 0 : product.getInUseUnits()) - quantity);
+                nextLaundry = addUnits(previousLaundry, quantity);
+                product.setLaundryPendingUnits(
+                        (product.getLaundryPendingUnits() == null ? 0 : product.getLaundryPendingUnits()) + quantity);
+            }
+            case "COLLECTION_TO_DISPOSAL" -> {
+                requireReusable(product);
+                requireAvailable(product,
+                        product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity);
+                product.setInUseUnits(
+                        (product.getInUseUnits() == null ? 0 : product.getInUseUnits()) - quantity);
+                nextTotal -= quantity;
+            }
             default -> throw new IllegalArgumentException("Tipo de movimiento no permitido");
         }
 
@@ -519,7 +544,10 @@ public class StockServiceImpl implements StockService {
         }
         String type = request.movementType();
         if (!STOCK_ENTRY.equals(type) && !CONSUMPTION.equals(type) && !TO_LAUNDRY.equals(type)
-                && !FROM_LAUNDRY.equals(type) && !DISPOSAL.equals(type)) {
+                && !FROM_LAUNDRY.equals(type) && !DISPOSAL.equals(type)
+                && !"DELIVERY_TO_CABIN".equals(type)
+                && !"COLLECTION_TO_LAUNDRY".equals(type)
+                && !"COLLECTION_TO_DISPOSAL".equals(type)) {
             throw new IllegalArgumentException("Tipo de movimiento no permitido");
         }
         if (request.quantity() == null || request.quantity() <= 0) {
@@ -538,7 +566,10 @@ public class StockServiceImpl implements StockService {
             if (request.sourceState() != null || request.reason() != null) {
                 throw new IllegalArgumentException("El consumo no admite procedencia ni motivo");
             }
-        } else if (request.sourceState() != null || request.reason() != null) {
+        } else if (!"DELIVERY_TO_CABIN".equals(type)
+                && !"COLLECTION_TO_LAUNDRY".equals(type)
+                && !"COLLECTION_TO_DISPOSAL".equals(type)
+                && (request.sourceState() != null || request.reason() != null)) {
             throw new IllegalArgumentException("El motivo y el estado de origen solo aplican al desecho");
         }
     }

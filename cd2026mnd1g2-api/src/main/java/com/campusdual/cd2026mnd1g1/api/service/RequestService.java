@@ -8,6 +8,7 @@ import com.campusdual.cd2026mnd1g1.api.dto.ServiceRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.WorkerRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.WorkerDto;
 import com.campusdual.cd2026mnd1g1.api.dto.WorkerCreateDto;
+import com.campusdual.cd2026mnd1g1.api.dto.WorkerUpdateDto;
 import com.campusdual.cd2026mnd1g1.api.dto.TaskResolutionDto;
 import com.campusdual.cd2026mnd1g1.api.dto.TaskAttemptDto;
 
@@ -28,6 +29,10 @@ public interface RequestService {
     List<WorkerDto> findWorkers();
 
     WorkerDto createWorker(WorkerCreateDto request);
+
+    WorkerDto updateWorker(Long workerId, WorkerUpdateDto request);
+
+    WorkerDto deactivateWorker(Long workerId);
 
     WorkerDto findCurrentWorker(String username);
 
@@ -64,4 +69,6 @@ public interface RequestService {
                                             String username, TaskAttemptDto attempt);
 
     AdminRequestDto setPriority(Long requestId, String priority, String username);
+
+    ServiceRequestDto cancelOwnedRequest(Long requestId, String username);
 }

@@ -19,6 +19,7 @@ export class LaundryComponent implements OnInit, OnDestroy {
   quantities: Record<number, number> = {};
   errorMessage = '';
   successMessage = '';
+  isMoving = false;
   private subscription: Subscription | null = null;
 
   constructor(
@@ -52,6 +53,9 @@ export class LaundryComponent implements OnInit, OnDestroy {
 
   move(product: StockProduct, from: 'PENDING' | 'WASHING' | 'CLEAN',
        to: 'WASHING' | 'CLEAN' | 'WAREHOUSE'): void {
+    if (this.isMoving) {
+      return;
+    }
     const quantity = this.quantities[product.productId];
     if (!Number.isInteger(quantity) || quantity <= 0) {
       this.errorMessage = 'Indica una cantidad entera positiva.';
@@ -59,13 +63,16 @@ export class LaundryComponent implements OnInit, OnDestroy {
     }
     this.errorMessage = '';
     this.successMessage = '';
+    this.isMoving = true;
     this.stockService.moveLaundry(product.productId, from, to, quantity).subscribe({
       next: () => {
+        this.isMoving = false;
         this.successMessage = 'Movimiento registrado correctamente.';
         this.quantities[product.productId] = 1;
         this.load();
       },
       error: (error: HttpErrorResponse) => {
+        this.isMoving = false;
         this.errorMessage = typeof error.error?.message === 'string'
           ? error.error.message : 'No se ha podido mover el producto.';
       }

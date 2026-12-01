@@ -1,1 +1,121 @@
-/* You can add global styles to this file, and also import other style files */
+:root {
+  --cruise-navy: #16324f;
+  --cruise-blue: #356b8c;
+  --cruise-ocean: #4f829c;
+  --cruise-turquoise: #78abb1;
+  --cruise-sand: #f3eee4;
+  --cruise-warm-white: #fbfaf7;
+  --cruise-text: #23323d;
+  --cruise-muted: #677984;
+  --cruise-border: #dce4e7;
+  --cruise-danger: #a34f48;
+  --cruise-success: #407568;
+  --cruise-warning: #9a763c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  color: var(--cruise-text);
+  background: var(--cruise-warm-white);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.priority-badge,
+.priority-filters button,
+.worker-row,
+.cancel-button {
+  border-radius: 10px;
+}
+
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin: 6px 0;
+  padding: 4px 8px;
+  border: 1px solid var(--cruise-border);
+  background: #f6f8f8;
+  color: var(--cruise-text);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.priority-badge[data-priority="URGENTE"] {
+  border-color: #d7a39d;
+  background: #fff7f5;
+  color: var(--cruise-danger);
+}
+
+.priority-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.priority-filters button {
+  border: 1px solid var(--cruise-border);
+  background: #fff;
+  color: var(--cruise-text);
+  padding: 8px 12px;
+}
+
+.priority-filters button.active {
+  border-color: var(--cruise-blue);
+  background: var(--cruise-navy);
+  color: #fff;
+}
+
+.worker-list {
+  display: grid;
+  gap: 8px;
+}
+
+.worker-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--cruise-border);
+  background: #fff;
+}
+
+.worker-row div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.worker-actions {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+}
+
+.deactivate-button,
+.cancel-button {
+  border: 1px solid #d7a39d;
+  background: #fff7f5;
+  color: var(--cruise-danger);
+  padding: 8px 12px;
+}

@@ -63,6 +63,14 @@
               @for (category of incidentCategories; track category.categoryId) {
                 <option [ngValue]="category.categoryId">{{ category.name }}</option>
               }
+
+              <section class="priority-filters" aria-label="Filtrar tareas por prioridad">
+                <button type="button" [class.active]="priorityFilter === 'ALL'" (click)="priorityFilter = 'ALL'">Todas</button>
+                <button type="button" [class.active]="priorityFilter === 'URGENTE'" (click)="priorityFilter = 'URGENTE'">⚠ Urgentes</button>
+                <button type="button" [class.active]="priorityFilter === 'NORMAL'" (click)="priorityFilter = 'NORMAL'">Normal</button>
+                <button type="button" [class.active]="priorityFilter === 'ALTA'" (click)="priorityFilter = 'ALTA'">Alta</button>
+                <button type="button" [class.active]="priorityFilter === 'BAJA'" (click)="priorityFilter = 'BAJA'">Baja</button>
+              </section>
             </select>
           </label>
           <label><span>Problema</span>
@@ -78,6 +86,7 @@
             </select>
           </label>
           <label><span>Descripción breve</span><input [(ngModel)]="incidentDescription" name="incidentDescription"></label>
+          <label><span>Camarote</span><input type="number" min="1" [(ngModel)]="incidentCabinNumber" name="incidentCabin"></label>
           <button type="button" class="resolve-button" (click)="reportIncident()">REGISTRAR INCIDENCIA</button>
         </section>
       }
@@ -93,10 +102,13 @@
       <div class="task-grid">
         <section class="task-column">
           <h2>PENDIENTE</h2>
-          @for (request of pending; track request.serviceRequestId) {
+          @for (request of visiblePending; track request.serviceRequestId) {
             <article class="task-card">
               <div><span class="label">Camarote</span><strong>{{ request.cabinNumber }}</strong></div>
               <h3>{{ request.itemName }}</h3>
+              <span class="priority-badge" [attr.data-priority]="request.priority">
+                {{ request.priority === 'URGENTE' ? '⚠ Urgente' : priorityLabel(request.priority) }}
+              </span>
               @if (request.quantity != null) { <p>Cantidad: {{ request.quantity }}</p> }
               <span class="status status-assigned">Pendiente</span>
               <button type="button" class="start-button" (click)="start(request)">INICIAR</button>
@@ -107,25 +119,34 @@
 
         <section class="task-column">
           <h2>EN CURSO</h2>
-          @for (request of inProgress; track request.serviceRequestId) {
+          @for (request of visibleInProgress; track request.serviceRequestId) {
             <article class="task-card">
               <div><span class="label">Camarote</span><strong>{{ request.cabinNumber }}</strong></div>
               <h3>{{ request.itemName }}</h3>
+              <span class="priority-badge" [attr.data-priority]="request.priority">
+                {{ request.priority === 'URGENTE' ? '⚠ Urgente' : priorityLabel(request.priority) }}
+              </span>
               @if (request.quantity != null) { <p>Cantidad: {{ request.quantity }}</p> }
               <span class="status" [class.status-progress]="request.status === 'IN_PROGRESS'" [class.status-assigned]="request.status === 'ASSIGNED'">
                 {{ statusLabel(request.status) }}
               </span>
               @if (request.quantity != null) {
                 <label>
-                  <span>Cantidad realizada</span>
+                  <span>ENTREGAR · cantidad entregada</span>
                   <input type="number" min="0" [max]="request.quantity" step="1"
                     [(ngModel)]="deliveredQuantities[request.serviceRequestId]"
                     name="delivered-{{ request.serviceRequestId }}">
                 </label>
+                <label>
+                  <span>RECOGER · cantidad recogida</span>
+                  <input type="number" min="0" [max]="request.quantity" step="1"
+                    [(ngModel)]="collectedQuantities[request.serviceRequestId]"
+                    name="collected-{{ request.serviceRequestId }}">
+                </label>
               }
               @if (request.products.length > 0) {
                 <section class="inventory-operation">
-                  <h4>Destino de los productos</h4>
+                  <h4>Destino de lo recogido</h4>
                   @for (product of request.products; track product.productId) {
                     <div>
                       <strong>{{ product.name }}</strong>
@@ -147,7 +168,11 @@
                   }
                 </section>
               }
-              <button type="button" class="resolve-button" (click)="resolve(request)">FINALIZAR</button>
+              <button type="button" class="resolve-button"
+                [disabled]="resolvingRequests[request.serviceRequestId]"
+                (click)="resolve(request)">
+                {{ resolvingRequests[request.serviceRequestId] ? 'Finalizando...' : 'FINALIZAR' }}
+              </button>
               <section class="inventory-operation">
                 <h4>No se pudo completar</h4>
                 <label>

@@ -61,7 +61,9 @@ export class AuthService {
         if (error.status === 401 || error.status === 403) {
           this.errorMessageSignal.set('Credenciales incorrectas.');
         } else if (error.status === 0) {
-          this.errorMessageSignal.set('No se puede conectar con el backend en localhost:8080.');
+          this.errorMessageSignal.set(
+            'No se puede conectar con el backend en 127.0.0.1:8080. Inicia el backend en IntelliJ y vuelve a intentarlo.'
+          );
         } else {
           this.errorMessageSignal.set('Error inesperado durante la autenticación.');
         }

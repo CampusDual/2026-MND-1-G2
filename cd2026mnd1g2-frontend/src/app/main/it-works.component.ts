@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -67,7 +68,9 @@ export class ItWorksComponent {
       categoryId: this.selectedCategory.categoryId,
       subcategoryId: this.selectedSubcategory.subcategoryId,
       quantity: this.requestType === 'SERVICE' ? this.quantity : null,
-      preferredDelivery: this.requestType === 'SERVICE' ? this.preferredDelivery : null
+      preferredDelivery: this.requestType === 'SERVICE' ? this.preferredDelivery : null,
+      cabinNumber: 405,
+      description: null
     }).subscribe({
       next: () => { this.screen = 'confirmation'; this.isLoading = false; },
       error: () => { this.errorMessage = 'No se ha podido enviar la petición.'; this.isLoading = false; }
@@ -95,6 +98,27 @@ export class ItWorksComponent {
     });
   }
 
+  cancelRequest(request: ServiceRequest): void {
+    if (!['PENDING', 'ASSIGNED'].includes(request.status)
+      || !confirm('¿Confirmas que quieres cancelar esta solicitud?')) {
+      return;
+    }
+    this.isLoading = true;
+    this.requestService.cancelRequest(request.serviceRequestId).subscribe({
+      next: (cancelled: ServiceRequest) => {
+        this.isLoading = false;
+        this.selectedRequest = cancelled;
+        this.requests = this.requests.map((item) =>
+          item.serviceRequestId === cancelled.serviceRequestId ? cancelled : item);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLoading = false;
+        this.errorMessage = typeof error.error?.message === 'string'
+          ? error.error.message : 'No se ha podido cancelar la solicitud.';
+      }
+    });
+  }
+
   home(): void {
     this.screen = 'home';
     this.errorMessage = '';
@@ -119,7 +143,8 @@ export class ItWorksComponent {
       PENDING: 'Pendiente',
       ASSIGNED: 'Asignada',
       IN_PROGRESS: 'En proceso',
-      RESOLVED: 'Resuelta'
+      RESOLVED: 'Completada',
+      CANCELLED: 'Cancelada'
     };
     return labels[status] ?? status;
   }

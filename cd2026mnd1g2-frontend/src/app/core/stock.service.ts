@@ -10,7 +10,10 @@ export type StockMovementType =
   | 'CONSUMPTION'
   | 'TO_LAUNDRY'
   | 'FROM_LAUNDRY'
-  | 'DISPOSAL';
+  | 'DISPOSAL'
+  | 'DELIVERY_TO_CABIN'
+  | 'COLLECTION_TO_LAUNDRY'
+  | 'COLLECTION_TO_DISPOSAL';
 export type StockSourceState = 'WAREHOUSE' | 'LAUNDRY';
 
 export interface StockProduct {
