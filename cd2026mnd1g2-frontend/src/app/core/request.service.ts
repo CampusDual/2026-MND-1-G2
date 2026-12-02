@@ -110,13 +110,6 @@ export interface TaskResolution {
   idempotencyKey: string;
 }
 
-export interface TaskAttempt {
-  reason: string;
-  comment: string | null;
-  resolved: boolean;
-  idempotencyKey: string;
-}
-
 @Injectable({ providedIn: 'root' })
 export class RequestService {
   constructor(private readonly http: HttpClient, private readonly authService: AuthService) {}
@@ -205,15 +198,6 @@ export class RequestService {
     return this.http.post<WorkerRequest>(
       `/api/worker-requests/${requestId}/resolve?department=${department}${workerQuery}`,
       resolution,
-      { headers: this.headers() });
-  }
-
-  registerAttempt(requestId: number, department: WorkerDepartment,
-                  attempt: TaskAttempt, workerId?: number): Observable<WorkerRequest> {
-    const workerQuery = workerId === undefined ? '' : `&workerId=${workerId}`;
-    return this.http.post<WorkerRequest>(
-      `/api/worker-requests/${requestId}/attempt?department=${department}${workerQuery}`,
-      attempt,
       { headers: this.headers() });
   }
 

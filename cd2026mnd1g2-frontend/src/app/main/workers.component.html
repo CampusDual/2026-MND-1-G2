@@ -173,27 +173,6 @@
                 (click)="resolve(request)">
                 {{ resolvingRequests[request.serviceRequestId] ? 'Finalizando...' : 'FINALIZAR' }}
               </button>
-              <section class="inventory-operation">
-                <h4>No se pudo completar</h4>
-                <label>
-                  <span>Motivo</span>
-                  <select [(ngModel)]="attemptReason[request.serviceRequestId]"
-                    name="attempt-reason-{{ request.serviceRequestId }}">
-                    <option value="">Selecciona un motivo</option>
-                    <option value="Acceso denegado">Acceso denegado</option>
-                    <option value="Huésped no disponible">Huésped no disponible</option>
-                    <option value="Servicio rechazado">Servicio rechazado</option>
-                    <option value="Falta de stock">Falta de stock</option>
-                    <option value="Intervención de otro departamento">Intervención de otro departamento</option>
-                  </select>
-                </label>
-                <label>
-                  <span>Comentario opcional</span>
-                  <input [(ngModel)]="attemptComment[request.serviceRequestId]"
-                    name="attempt-comment-{{ request.serviceRequestId }}">
-                </label>
-                <button type="button" class="inventory-button" (click)="registerAttempt(request)">REGISTRAR INTENTO</button>
-              </section>
             </article>
           }
           @if (!isLoading && inProgress.length === 0) { <p class="empty">No tienes tareas en curso.</p> }
@@ -206,7 +185,10 @@
               <div><span class="label">Camarote</span><strong>{{ request.cabinNumber }}</strong></div>
               <h3>{{ request.itemName }}</h3>
               @if (request.quantity != null) { <p>Cantidad: {{ request.quantity }}</p> }
-              <span class="status status-resolved">Finalizada</span>
+              <span class="status" [class.status-resolved]="request.status === 'RESOLVED'"
+                [class.status-partial]="request.status === 'PARTIAL'">
+                {{ statusLabel(request.status) }}
+              </span>
             </article>
           }
           @if (!isLoading && resolved.length === 0) { <p class="empty">No hay tareas finalizadas.</p> }

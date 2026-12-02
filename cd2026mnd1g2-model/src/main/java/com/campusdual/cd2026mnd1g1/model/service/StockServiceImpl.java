@@ -341,6 +341,7 @@ public class StockServiceImpl implements StockService {
                 requireReusable(product);
                 requireAvailable(product, previousWarehouse, quantity);
                 nextWarehouse -= quantity;
+                nextTotal -= quantity;
                 product.setInUseUnits(addUnits(
                         product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity));
             }
@@ -351,6 +352,7 @@ public class StockServiceImpl implements StockService {
                 product.setInUseUnits(
                         (product.getInUseUnits() == null ? 0 : product.getInUseUnits()) - quantity);
                 nextLaundry = addUnits(previousLaundry, quantity);
+                nextTotal = addUnits(previousTotal, quantity);
                 product.setLaundryPendingUnits(
                         (product.getLaundryPendingUnits() == null ? 0 : product.getLaundryPendingUnits()) + quantity);
             }
@@ -360,7 +362,6 @@ public class StockServiceImpl implements StockService {
                         product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity);
                 product.setInUseUnits(
                         (product.getInUseUnits() == null ? 0 : product.getInUseUnits()) - quantity);
-                nextTotal -= quantity;
             }
             default -> throw new IllegalArgumentException("Tipo de movimiento no permitido");
         }

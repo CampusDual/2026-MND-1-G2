@@ -36,7 +36,7 @@ public interface ServiceRequestRepository extends JpaRepository<ServiceRequestEn
     @Query("""
             SELECT request FROM ServiceRequestEntity request
             WHERE request.worker.workerId = :workerId
-              AND request.status = 'RESOLVED'
+              AND request.status IN ('RESOLVED', 'PARTIAL')
               AND (
                     (:department = 'HOUSEKEEPING'
                      AND (request.category.type = 'SERVICE'

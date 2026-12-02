@@ -49,8 +49,6 @@ export class WorkersComponent implements OnInit {
   incidentSubcategoryId: number | null = null;
   incidentDescription = '';
   incidentCabinNumber: number | null = 405;
-  attemptReason: Record<number, string> = {};
-  attemptComment: Record<number, string> = {};
   deliveredQuantities: Record<number, number> = {};
   collectedQuantities: Record<number, number> = {};
   laundryQuantities: Record<number, Record<number, number>> = {};
@@ -328,28 +326,6 @@ export class WorkersComponent implements OnInit {
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se ha podido registrar la incidencia.');
-      }
-    });
-  }
-
-  registerAttempt(request: WorkerRequest): void {
-    if (!this.department) {
-      return;
-    }
-    const reason = this.attemptReason[request.serviceRequestId]?.trim();
-    if (!reason) {
-      this.errorMessage = 'Indica el motivo por el que no se pudo completar.';
-      return;
-    }
-    this.requestService.registerAttempt(request.serviceRequestId, this.department, {
-      reason,
-      comment: this.attemptComment[request.serviceRequestId]?.trim() || null,
-      resolved: false,
-      idempotencyKey: crypto.randomUUID()
-    }, this.isAdmin ? this.selectedWorkerId ?? undefined : undefined).subscribe({
-      next: () => this.loadRequests(),
-      error: (error: HttpErrorResponse) => {
-        this.errorMessage = this.readError(error, 'No se ha podido registrar el intento.');
       }
     });
   }
