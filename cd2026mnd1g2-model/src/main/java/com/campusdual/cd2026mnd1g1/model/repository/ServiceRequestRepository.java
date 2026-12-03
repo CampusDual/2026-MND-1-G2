@@ -11,6 +11,14 @@ import java.util.Optional;
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequestEntity, Long> {
     List<ServiceRequestEntity> findByCabinCabinNumberOrderByCreatedAtDesc(Integer cabinNumber);
 
+    List<ServiceRequestEntity> findAllByCabinCabinIdOrderByCreatedAtDesc(Long cabinId);
+
+    List<ServiceRequestEntity> findAllByCabinStayStayIdOrderByCreatedAtDesc(Long stayId);
+
+    boolean existsByCabinCabinId(Long cabinId);
+
+    List<ServiceRequestEntity> findAllByCabinActiveTrueOrderByCreatedAtDesc();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT request FROM ServiceRequestEntity request WHERE request.serviceRequestId = :requestId")
     Optional<ServiceRequestEntity> findByIdForUpdate(@Param("requestId") Long requestId);

@@ -218,6 +218,10 @@ export class AdminComponent implements OnInit {
     this.router.navigate(['/it-works']);
   }
 
+  goToCabins(): void {
+    this.router.navigate(['/admin/cabins']);
+  }
+
   goToWorkers(): void {
     this.router.navigate(['/workers']);
   }

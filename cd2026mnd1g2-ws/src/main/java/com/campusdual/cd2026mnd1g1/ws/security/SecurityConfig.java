@@ -70,6 +70,7 @@ public class SecurityConfig {
                     // CSRF se desactiva temporalmente hasta definir el flujo final de autenticacion.
                     .csrf(AbstractHttpConfigurer::disable)
                     .authorizeHttpRequests(auth -> auth
+                            .requestMatchers("/api/public/**").permitAll()
                             .requestMatchers("/error").permitAll()
                             .anyRequest().authenticated())
                     .httpBasic(Customizer.withDefaults());

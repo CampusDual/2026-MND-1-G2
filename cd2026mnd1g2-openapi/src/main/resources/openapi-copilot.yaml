@@ -16,6 +16,8 @@ tags:
     description: Consultas y avance de tareas de trabajadores.
   - name: Administration
     description: Asignacion y seguimiento administrativo de solicitudes.
+  - name: Cabins
+    description: Gestion de camarotes y acceso publico segregado por estancia.
   - name: Stock
     description: Inventario y movimientos persistidos.
 paths:
@@ -753,6 +755,225 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /api/admin/cabins:
+    get:
+      tags: [Administration]
+      summary: Lista camarotes activos con resumen de solicitudes
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: Lista completa de camarotes activos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CabinDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Administration]
+      summary: Registra un camarote con enlace permanente
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CabinUpsertDto' }
+      responses:
+        '201':
+          description: Camarote creado y token persistido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CabinDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/cabins/{cabinId}:
+    parameters:
+      - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    put:
+      tags: [Administration]
+      summary: Actualiza el número del camarote sin rotar su token
+      security: [{ basicAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CabinUpsertDto' }
+      responses:
+        '200':
+          description: Camarote actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CabinDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Administration]
+      summary: Elimina o desactiva un camarote conservando su historial
+      security: [{ basicAuth: [] }]
+      responses:
+        '200':
+          description: Resultado de la baja
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CabinDeleteDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/cabins/{cabinId}/stays:
+    post:
+      tags: [Administration]
+      summary: Inicia una estancia y devuelve su código de acceso una sola vez
+      security: [{ basicAuth: [] }]
+      parameters:
+        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '201':
+          description: Estancia iniciada; el código debe entregarse al pasajero y no se vuelve a recuperar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CabinStayDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/cabins/{cabinId}/stays/end:
+    post:
+      tags: [Administration]
+      summary: Finaliza la estancia activa de un camarote
+      security: [{ basicAuth: [] }]
+      parameters:
+        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '204': { description: Estancia finalizada }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/public/cabins/{token}:
+    get:
+      tags: [Cabins]
+      summary: Valida un enlace permanente de camarote
+      security: []
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, minLength: 40, maxLength: 64 } }
+      responses:
+        '200':
+          description: Camarote asociado al token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicCabinDto' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/public/cabins/{token}/categories:
+    get:
+      tags: [Cabins]
+      summary: Consulta categorías activas para el camarote
+      security: []
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, minLength: 40, maxLength: 64 } }
+        - { in: query, name: type, required: true, schema: { type: string, enum: [INCIDENT, SERVICE] } }
+      responses:
+        '200':
+          description: Categorías disponibles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RequestCategoryDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/public/cabins/{token}/requests:
+    parameters:
+      - { in: path, name: token, required: true, schema: { type: string, minLength: 40, maxLength: 64 } }
+    get:
+      tags: [Cabins]
+      summary: Lista solicitudes de la estancia activa del camarote identificado por el token
+      security: []
+      responses:
+        '200':
+          description: Solicitudes asociadas a la estancia actual
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ServiceRequestDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Cabins]
+      summary: Crea una solicitud asociada a la estancia activa del camarote
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ServiceRequestCreateDto' }
+      responses:
+        '201':
+          description: Solicitud creada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceRequestDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/public/cabins/{token}/requests/{requestId}:
+    get:
+      tags: [Cabins]
+      summary: Consulta una solicitud perteneciente a la estancia activa
+      security: []
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, minLength: 40, maxLength: 64 } }
+        - { in: path, name: requestId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Solicitud asociada a la estancia
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceRequestDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/public/cabins/{token}/requests/{requestId}/cancel:
+    post:
+      tags: [Cabins]
+      summary: Cancela una solicitud de la estancia activa si su estado lo permite
+      security: []
+      parameters:
+        - { in: path, name: token, required: true, schema: { type: string, minLength: 40, maxLength: 64 } }
+        - { in: path, name: requestId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Solicitud cancelada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceRequestDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
 components:
   securitySchemes:
     basicAuth:
@@ -1156,3 +1377,37 @@ components:
         previousStatus: { type: string, nullable: true }
         newStatus: { type: string }
         changedAt: { type: string, format: date-time }
+    CabinDto:
+      type: object
+      required: [cabinId, cabinNumber, pendingRequestCount, hasActiveStay]
+      properties:
+        cabinId: { type: integer, format: int64, minimum: 1 }
+        cabinNumber: { type: integer, minimum: 1 }
+        pendingRequestCount: { type: integer, minimum: 0 }
+        latestRequestAt: { type: string, format: date-time, nullable: true }
+        activeStayToken: { type: string, minLength: 40, maxLength: 64, nullable: true }
+        hasActiveStay: { type: boolean }
+    CabinUpsertDto:
+      type: object
+      required: [cabinNumber]
+      properties:
+        cabinNumber: { type: integer, minimum: 1 }
+    CabinDeleteDto:
+      type: object
+      required: [deactivated]
+      properties:
+        deactivated: { type: boolean, description: True si conserva el historial y desactiva el camarote }
+    CabinStayDto:
+      type: object
+      required: [stayId, cabinId, cabinNumber, accessToken, startedAt]
+      properties:
+        stayId: { type: integer, format: int64, minimum: 1 }
+        cabinId: { type: integer, format: int64, minimum: 1 }
+        cabinNumber: { type: integer, minimum: 1 }
+        accessToken: { type: string, minLength: 40, maxLength: 64, description: Token aleatorio único de esta estancia }
+        startedAt: { type: string, format: date-time }
+    PublicCabinDto:
+      type: object
+      required: [cabinNumber]
+      properties:
+        cabinNumber: { type: integer, minimum: 1 }

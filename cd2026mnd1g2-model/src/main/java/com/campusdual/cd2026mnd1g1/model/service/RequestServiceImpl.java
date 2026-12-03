@@ -21,10 +21,10 @@ import java.util.LinkedHashSet;
 @Service
 @Transactional
 public class RequestServiceImpl implements RequestService {
-    private static final Integer DEMO_CABIN_NUMBER = 405;
     private static final String PENDING = "PENDING";
     private static final String ASSIGNED = "ASSIGNED";
     private final CabinRepository cabinRepository;
+    private final CabinStayRepository cabinStayRepository;
     private final RequestCategoryRepository categoryRepository;
     private final RequestSubcategoryRepository subcategoryRepository;
     private final ServiceRequestRepository requestRepository;
@@ -35,11 +35,13 @@ public class RequestServiceImpl implements RequestService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public RequestServiceImpl(CabinRepository cabinRepository, RequestCategoryRepository categoryRepository,
+    public RequestServiceImpl(CabinRepository cabinRepository, CabinStayRepository cabinStayRepository,
+                              RequestCategoryRepository categoryRepository,
                               RequestSubcategoryRepository subcategoryRepository, ServiceRequestRepository requestRepository,
                               WorkerRepository workerRepository, StockService stockService, StockRepository stockRepository,
                               UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
         this.cabinRepository = cabinRepository;
+        this.cabinStayRepository = cabinStayRepository;
         this.categoryRepository = categoryRepository;
         this.subcategoryRepository = subcategoryRepository;
         this.requestRepository = requestRepository;
@@ -68,24 +70,36 @@ public class RequestServiceImpl implements RequestService {
 
     @Override
     public ServiceRequestDto create(ServiceRequestCreateDto request) {
-        if (request == null || request.categoryId() == null || request.subcategoryId() == null)
-            throw new IllegalArgumentException("Categoria y subcategoria son obligatorias");
-        if (request.quantity() != null && request.quantity() < 1)
-            throw new IllegalArgumentException("La cantidad minima es 1");
+        validateRequest(request);
+        if (request.cabinNumber() == null || request.cabinNumber() <= 0) {
+            throw new IllegalArgumentException("El número de camarote es obligatorio");
+        }
+        CabinEntity cabin = cabinRepository.findByCabinNumber(request.cabinNumber())
+                .filter(item -> Boolean.TRUE.equals(item.getActive()))
+                .orElseThrow(() -> new IllegalArgumentException("El camarote no existe o está desactivado"));
+        return createRequest(request, cabin, null);
+    }
+
+    @Override
+    public ServiceRequestDto createForStay(String cabinToken, ServiceRequestCreateDto request) {
+        validateRequest(request);
+        CabinStayEntity stay = findActiveStay(cabinToken);
+        return createRequest(request, stay.getCabin(), stay);
+    }
+
+    private ServiceRequestDto createRequest(
+            ServiceRequestCreateDto request, CabinEntity cabin, CabinStayEntity stay) {
         RequestCategoryEntity category = categoryRepository.findById(request.categoryId())
-                .orElseThrow(() -> new IllegalArgumentException("La categoria no existe"));
+                .orElseThrow(() -> new IllegalArgumentException("La categoría no existe"));
         RequestSubcategoryEntity subcategory = subcategoryRepository.findById(request.subcategoryId())
-                .orElseThrow(() -> new IllegalArgumentException("La subcategoria no existe"));
-        if (!Objects.equals(subcategory.getCategory().getCategoryId(), category.getCategoryId()))
-            throw new IllegalArgumentException("La subcategoria no pertenece a la categoria");
-        Integer cabinNumber = request.cabinNumber() == null ? DEMO_CABIN_NUMBER : request.cabinNumber();
-        CabinEntity cabin = cabinRepository.findAll().stream()
-                .filter(item -> Objects.equals(item.getCabinNumber(), cabinNumber))
-                .findFirst()
-                .orElseGet(() -> cabinRepository.save(createCabin(cabinNumber)));
+                .orElseThrow(() -> new IllegalArgumentException("La subcategoría no existe"));
+        if (!Objects.equals(subcategory.getCategory().getCategoryId(), category.getCategoryId())) {
+            throw new IllegalArgumentException("La subcategoría no pertenece a la categoría");
+        }
         LocalDateTime now = LocalDateTime.now();
         ServiceRequestEntity entity = new ServiceRequestEntity();
         entity.setCabin(cabin); entity.setCategory(category); entity.setSubcategory(subcategory);
+        entity.setCabinStay(stay);
         entity.setQuantity(request.quantity()); entity.setPreferredDelivery(request.preferredDelivery());
         entity.setDescription(normalizeDescription(request.description()));
         String automaticPriority = calculatePriority(category, subcategory);
@@ -102,7 +116,8 @@ public class RequestServiceImpl implements RequestService {
 
     @Override
     public List<ServiceRequestDto> findAll() {
-        return requestRepository.findByCabinCabinNumberOrderByCreatedAtDesc(DEMO_CABIN_NUMBER).stream()
+        return requestRepository.findAll().stream()
+                .sorted(Comparator.comparing(ServiceRequestEntity::getCreatedAt).reversed())
                 .map(this::mapRequest).toList();
     }
 
@@ -110,7 +125,6 @@ public class RequestServiceImpl implements RequestService {
     public ServiceRequestDto findById(Long id) {
         if (id == null || id < 0) throw new IllegalArgumentException("El id no es valido");
         ServiceRequestEntity request = requestRepository.findById(id)
-                .filter(r -> DEMO_CABIN_NUMBER.equals(r.getCabin().getCabinNumber()))
                 .orElseThrow(() -> new ServiceRequestNotFoundException(id));
         return mapRequest(request);
     }
@@ -472,9 +486,6 @@ public class RequestServiceImpl implements RequestService {
         }
         ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
-        if (!DEMO_CABIN_NUMBER.equals(request.getCabin().getCabinNumber())) {
-            throw new RequestConflictException("Solo puedes cancelar solicitudes de tu camarote");
-        }
         if (!List.of(PENDING, ASSIGNED).contains(request.getStatus())) {
             throw new RequestConflictException(
                     "Solo se puede cancelar una solicitud pendiente o asignada");
@@ -484,6 +495,63 @@ public class RequestServiceImpl implements RequestService {
         request.setCancelledBy(username);
         request = requestRepository.save(request);
         return mapRequest(request);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ServiceRequestDto> findRequestsForStay(String cabinToken) {
+        CabinStayEntity stay = findActiveStay(cabinToken);
+        return requestRepository.findAllByCabinStayStayIdOrderByCreatedAtDesc(stay.getStayId())
+                .stream().map(this::mapRequest).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ServiceRequestDto findStayRequest(String cabinToken, Long requestId) {
+        CabinStayEntity stay = findActiveStay(cabinToken);
+        ServiceRequestEntity request = requestRepository.findById(requestId)
+                .filter(item -> item.getCabinStay() != null
+                        && stay.getStayId().equals(item.getCabinStay().getStayId()))
+                .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        return mapRequest(request);
+    }
+
+    @Override
+    public ServiceRequestDto cancelStayRequest(String cabinToken, Long requestId) {
+        CabinStayEntity stay = findActiveStay(cabinToken);
+        if (requestId == null || requestId <= 0) {
+            throw new IllegalArgumentException("La solicitud no es válida");
+        }
+        ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
+                .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        if (request.getCabinStay() == null || !stay.getStayId().equals(request.getCabinStay().getStayId())) {
+            throw new ServiceRequestNotFoundException(requestId);
+        }
+        if (!List.of(PENDING, ASSIGNED).contains(request.getStatus())) {
+            throw new RequestConflictException("Solo se puede cancelar una solicitud pendiente o asignada");
+        }
+        transition(request, "CANCELLED");
+        request.setCancelledAt(LocalDateTime.now());
+        request.setCancelledBy("CLIENT");
+        return mapRequest(requestRepository.save(request));
+    }
+
+    private CabinStayEntity findActiveStay(String cabinToken) {
+        if (cabinToken == null || cabinToken.isBlank()) {
+            throw new RequestConflictException("El enlace del camarote es obligatorio");
+        }
+        return cabinStayRepository
+                .findByAccessTokenAndCabinActiveTrueAndEndedAtIsNull(cabinToken)
+                .orElseThrow(() -> new RequestConflictException("No hay una estancia activa para este camarote"));
+    }
+
+    private void validateRequest(ServiceRequestCreateDto request) {
+        if (request == null || request.categoryId() == null || request.subcategoryId() == null) {
+            throw new IllegalArgumentException("Categoría y subcategoría son obligatorias");
+        }
+        if (request.quantity() != null && request.quantity() < 1) {
+            throw new IllegalArgumentException("La cantidad mínima es 1");
+        }
     }
 
     private RequestCategoryDto mapCategory(RequestCategoryEntity category) {
@@ -652,12 +720,4 @@ public class RequestServiceImpl implements RequestService {
         return normalized.length() <= 255 ? normalized : normalized.substring(0, 255);
     }
 
-    private CabinEntity createCabin(Integer cabinNumber) {
-        if (cabinNumber == null || cabinNumber <= 0) {
-            throw new IllegalArgumentException("El número de camarote no es válido");
-        }
-        CabinEntity cabin = new CabinEntity();
-        cabin.setCabinNumber(cabinNumber);
-        return cabin;
-    }
 }

@@ -1,5 +1,6 @@
 package com.campusdual.cd2026mnd1g1;
 
+import com.campusdual.cd2026mnd1g1.api.dto.LaundryMoveDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementDto;
@@ -66,8 +67,9 @@ class StockInventoryIT {
         assertThat(stockRepository.findById(product.productId()).orElseThrow().getLaundryUnits()).isEqualTo(15);
         assertThat(stockRepository.findById(product.productId()).orElseThrow().getUds()).isEqualTo(100);
 
-        stockService.createMovement(product.productId(),
-                movement("FROM_LAUNDRY", 5, null, null, null), "admin");
+        stockService.moveLaundry(laundryMove(product.productId(), "PENDING", "WASHING", 5), "admin");
+        stockService.moveLaundry(laundryMove(product.productId(), "WASHING", "CLEAN", 5), "admin");
+        stockService.moveLaundry(laundryMove(product.productId(), "CLEAN", "WAREHOUSE", 5), "admin");
         stockService.createMovement(product.productId(),
                 movement("DISPOSAL", 5, "WAREHOUSE", "Deteriorado", null), "admin");
 
@@ -76,7 +78,54 @@ class StockInventoryIT {
         assertThat(stored.getLaundryUnits()).isEqualTo(10);
         assertThat(stored.getUds()).isEqualTo(95);
         assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
-                product.productId())).hasSize(4);
+                product.productId())).hasSize(6);
+    }
+
+    @Test
+    void laundryProcessesPartialQuantitiesAndReturnsCleanUnitsToWarehouseOnlyOnce() {
+        StockProductDto product = createProduct("REUSABLE", 10, 1);
+        stockService.createMovement(product.productId(),
+                movement("TO_LAUNDRY", 8, null, null, null), "admin");
+
+        StockProductDto inProgress = stockService.moveLaundry(
+                laundryMove(product.productId(), "PENDING", "WASHING", 5), "admin");
+        assertThat(inProgress.laundryPendingUnits()).isEqualTo(3);
+        assertThat(inProgress.laundryWashingUnits()).isEqualTo(5);
+        assertThat(inProgress.warehouseUnits()).isEqualTo(2);
+        assertThat(inProgress.laundryUnits()).isEqualTo(8);
+
+        assertThatThrownBy(() -> stockService.moveLaundry(
+                laundryMove(product.productId(), "WASHING", "CLEAN", 4), "admin"))
+                .isInstanceOf(RequestConflictException.class);
+        StockProductDto clean = stockService.moveLaundry(
+                laundryMove(product.productId(), "WASHING", "CLEAN", 5), "admin");
+        assertThat(clean.laundryWashingUnits()).isZero();
+        assertThat(clean.laundryCleanUnits()).isEqualTo(5);
+
+        assertThatThrownBy(() -> stockService.moveLaundry(
+                laundryMove(product.productId(), "CLEAN", "WAREHOUSE", 4), "admin"))
+                .isInstanceOf(RequestConflictException.class);
+        LaundryMoveDto returnToWarehouse = laundryMove(product.productId(), "CLEAN", "WAREHOUSE", 5);
+        StockProductDto returned = stockService.moveLaundry(returnToWarehouse, "admin");
+        StockProductDto repeated = stockService.moveLaundry(returnToWarehouse, "admin");
+
+        assertThat(returned.warehouseUnits()).isEqualTo(7);
+        assertThat(returned.laundryUnits()).isEqualTo(3);
+        assertThat(returned.uds()).isEqualTo(10);
+        assertThat(returned.laundryCleanUnits()).isZero();
+        assertThat(repeated.warehouseUnits()).isEqualTo(7);
+        assertThat(repeated.laundryUnits()).isEqualTo(3);
+        assertThatThrownBy(() -> stockService.moveLaundry(
+                laundryMove(product.productId(), "CLEAN", "WAREHOUSE", 5), "admin"))
+                .isInstanceOf(StockInsufficientException.class);
+        StockProductDto reloaded = stockService.findStock().products().stream()
+                .filter(row -> row.productId().equals(product.productId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(reloaded.warehouseUnits()).isEqualTo(7);
+        assertThat(reloaded.laundryUnits()).isEqualTo(3);
+        assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
+                product.productId())).hasSize(5);
     }
 
     @Test
@@ -214,5 +263,10 @@ class StockInventoryIT {
             Long serviceRequestId) {
         return new StockMovementCreateRequestDto(
                 type, quantity, source, reason, UUID.randomUUID().toString(), serviceRequestId);
+    }
+
+    private LaundryMoveDto laundryMove(Long productId, String from, String to, int quantity) {
+        return new LaundryMoveDto(
+                productId, from, to, quantity, UUID.randomUUID().toString(), null);
     }
 }

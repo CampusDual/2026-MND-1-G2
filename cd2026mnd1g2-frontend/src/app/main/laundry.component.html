@@ -20,7 +20,7 @@
           <div class="laundry-card">
             <strong>{{ product.name }}</strong>
             <span>{{ product.laundryPendingUnits }} uds.</span>
-            <input type="number" min="1" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryPendingUnits">
+            <input type="number" min="0" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryPendingUnits">
             <button type="button" [disabled]="isMoving" (click)="move(product, 'PENDING', 'WASHING')">A lavando</button>
           </div>
         }
@@ -33,7 +33,6 @@
           <div class="laundry-card">
             <strong>{{ product.name }}</strong>
             <span>{{ product.laundryWashingUnits }} uds.</span>
-            <input type="number" min="1" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryWashingUnits">
             <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">A limpio</button>
           </div>
         }
@@ -46,7 +45,6 @@
           <div class="laundry-card">
             <strong>{{ product.name }}</strong>
             <span>{{ product.laundryCleanUnits }} uds.</span>
-            <input type="number" min="1" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryCleanUnits">
             <button type="button" [disabled]="isMoving" (click)="move(product, 'CLEAN', 'WAREHOUSE')">Al almacén</button>
           </div>
         }

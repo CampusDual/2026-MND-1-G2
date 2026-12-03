@@ -71,4 +71,12 @@ public interface RequestService {
     AdminRequestDto setPriority(Long requestId, String priority, String username);
 
     ServiceRequestDto cancelOwnedRequest(Long requestId, String username);
+
+    ServiceRequestDto createForStay(String cabinToken, ServiceRequestCreateDto request);
+
+    List<ServiceRequestDto> findRequestsForStay(String cabinToken);
+
+    ServiceRequestDto findStayRequest(String cabinToken, Long requestId);
+
+    ServiceRequestDto cancelStayRequest(String cabinToken, Long requestId);
 }

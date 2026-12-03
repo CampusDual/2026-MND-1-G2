@@ -1,14 +1,20 @@
 <main class="customer-page">
   <header>
-    <span>Mi camarote · 405</span>
+    <span>{{ cabinNumber ? 'Mi camarote · ' + cabinNumber : 'Acceso de cliente' }}</span>
+    @if (!isPublicAccess) {
     <div>
       <button type="button" class="link-button" (click)="goToAdmin()">Administrador</button>
       <button type="button" class="link-button" (click)="goToWorkers()">Trabajadores</button>
       <button type="button" class="link-button" (click)="goToStock()">Stock</button>
       <button type="button" class="link-button" (click)="logout()">Cerrar sesión</button>
     </div>
+    }
   </header>
   @if (errorMessage) { <p class="error-message">{{ errorMessage }}</p> }
+
+  @if (screen === 'loading') {
+    <section class="card hero"><p>Validando enlace del camarote...</p></section>
+  }
 
   @if (screen === 'home') {
     <section class="card hero"><h1>¡Bienvenido a bordo!</h1><p>¿Qué podemos hacer por ti hoy?</p>
@@ -35,7 +41,7 @@
     </section>
   }
   @if (screen === 'confirmation') {
-    <section class="card hero"><h1>¡Tu petición ha sido enviada!</h1><p>Podrás consultar su estado desde «Mis solicitudes».</p><p>{{ selectedSubcategory?.name }} · Camarote 405</p><button (click)="home()">Volver al inicio</button><button (click)="showRequests()">Mis solicitudes</button></section>
+    <section class="card hero"><h1>¡Tu petición ha sido enviada!</h1><p>Podrás consultar su estado desde «Mis solicitudes».</p>    <p>{{ selectedSubcategory?.name }} · Camarote {{ cabinNumber }}</p><button (click)="home()">Volver al inicio</button><button (click)="showRequests()">Mis solicitudes</button></section>
   }
   @if (screen === 'requests') {
     <section class="card"><button class="back" (click)="home()">← Inicio</button><h1>Mis solicitudes</h1>

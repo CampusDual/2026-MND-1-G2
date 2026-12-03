@@ -12,6 +12,8 @@ public class ServiceRequestEntity {
     private Long serviceRequestId;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "cabin_id", nullable = false)
     private CabinEntity cabin;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "stay_id")
+    private CabinStayEntity cabinStay;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "category_id", nullable = false)
     private RequestCategoryEntity category;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "subcategory_id", nullable = false)
@@ -48,6 +50,8 @@ public class ServiceRequestEntity {
     public Long getServiceRequestId() { return serviceRequestId; }
     public CabinEntity getCabin() { return cabin; }
     public void setCabin(CabinEntity cabin) { this.cabin = cabin; }
+    public CabinStayEntity getCabinStay() { return cabinStay; }
+    public void setCabinStay(CabinStayEntity cabinStay) { this.cabinStay = cabinStay; }
     public RequestCategoryEntity getCategory() { return category; }
     public void setCategory(RequestCategoryEntity category) { this.category = category; }
     public RequestSubcategoryEntity getSubcategory() { return subcategory; }

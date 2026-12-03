@@ -125,11 +125,13 @@ public class StockServiceImpl implements StockService {
             movementType = "LAUNDRY_PENDING_TO_WASHING";
         } else if ("WASHING".equals(request.fromState()) && "CLEAN".equals(request.toState())) {
             requireAvailable(product, fromWashing, quantity);
+            requireCompleteLaundryBatch(fromWashing, quantity);
             product.setLaundryWashingUnits(fromWashing - quantity);
             product.setLaundryCleanUnits(fromClean + quantity);
             movementType = "LAUNDRY_WASHING_TO_CLEAN";
         } else if ("CLEAN".equals(request.fromState()) && "WAREHOUSE".equals(request.toState())) {
             requireAvailable(product, fromClean, quantity);
+            requireCompleteLaundryBatch(fromClean, quantity);
             requireAvailable(product, laundry, quantity);
             product.setLaundryCleanUnits(fromClean - quantity);
             product.setLaundryUnits(laundry - quantity);
@@ -139,12 +141,19 @@ public class StockServiceImpl implements StockService {
             throw new IllegalArgumentException("Transición de lavandería no permitida");
         }
         stockRepository.save(product);
-        saveMovement(product, movementType, quantity, request.fromState(), request.reason(),
+        saveMovement(product, movementType, quantity, LAUNDRY, request.reason(),
                 actorUsername, findWorker(actorUsername), null, key,
                 warehouse, laundry, product.getUds(),
                 product.getWarehouseUnits(), product.getLaundryUnits(), product.getUds());
         publishStockUpdate(product.getProductId());
         return mapProduct(product);
+    }
+
+    private void requireCompleteLaundryBatch(int available, int requested) {
+        if (available != requested) {
+            throw new RequestConflictException(
+                    "Las unidades en lavado o finalizadas deben moverse completas");
+        }
     }
 
     /** Crea un producto y registra su inventario inicial como un movimiento de entrada. */

@@ -1,13 +1,14 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subscription, interval } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { RequestCategory, RequestService, RequestSubcategory, ServiceRequest } from '../core/request.service';
 
 /**
- * Pantalla del pasajero para crear y consultar peticiones del camarote ficticio.
+ * Pantalla del pasajero para crear y consultar peticiones de su camarote.
  */
 @Component({
   selector: 'app-it-works',
@@ -16,8 +17,8 @@ import { RequestCategory, RequestService, RequestSubcategory, ServiceRequest } f
   templateUrl: './it-works.component.html',
   styleUrl: './it-works.component.scss'
 })
-export class ItWorksComponent {
-  screen: 'home' | 'categories' | 'subcategories' | 'details' | 'confirmation' | 'requests' | 'request-detail' = 'home';
+export class ItWorksComponent implements OnInit, OnDestroy {
+  screen: 'loading' | 'home' | 'categories' | 'subcategories' | 'details' | 'confirmation' | 'requests' | 'request-detail' = 'home';
   requestType: 'INCIDENT' | 'SERVICE' = 'INCIDENT';
   categories: RequestCategory[] = [];
   subcategories: RequestSubcategory[] = [];
@@ -29,18 +30,55 @@ export class ItWorksComponent {
   preferredDelivery: string = 'ASAP';
   isLoading: boolean = false;
   errorMessage: string = '';
+  accessToken: string | null = null;
+  cabinNumber: number | null = null;
+  isPublicAccess = false;
+  private readonly subscriptions = new Subscription();
 
   constructor(
     private readonly authService: AuthService,
     private readonly router: Router,
-    private readonly requestService: RequestService
+    private readonly requestService: RequestService,
+    private readonly route: ActivatedRoute
   ) {}
+
+  ngOnInit(): void {
+    this.accessToken = this.route.snapshot.paramMap.get('token');
+    if (!this.accessToken) {
+      return;
+    }
+    this.isPublicAccess = true;
+    this.screen = 'loading';
+    this.requestService.getPublicCabin(this.accessToken).subscribe({
+      next: (cabin) => {
+        this.cabinNumber = cabin.cabinNumber;
+        this.screen = 'home';
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'El enlace del camarote no es válido o está desactivado.');
+      }
+    });
+    this.subscriptions.add(interval(15000).subscribe(() => {
+      if (this.isPublicAccess && (this.screen === 'requests' || this.screen === 'request-detail')) {
+        this.refreshPublicRequests();
+      }
+    }));
+    window.addEventListener('focus', this.onWindowFocus);
+  }
+
+  ngOnDestroy(): void {
+    this.subscriptions.unsubscribe();
+    window.removeEventListener('focus', this.onWindowFocus);
+  }
 
   start(type: 'INCIDENT' | 'SERVICE'): void {
     this.requestType = type;
     this.screen = 'categories';
     this.errorMessage = '';
-    this.requestService.getCategories(type).subscribe({
+    const categoriesRequest = this.isPublicAccess && this.accessToken
+      ? this.requestService.getPublicCategories(this.accessToken, type)
+      : this.requestService.getCategories(type);
+    categoriesRequest.subscribe({
       next: (categories: RequestCategory[]) => this.categories = categories,
       error: () => this.errorMessage = 'No se ha podido cargar el catálogo.'
     });
@@ -64,16 +102,23 @@ export class ItWorksComponent {
   sendRequest(): void {
     if (!this.selectedCategory || !this.selectedSubcategory) return;
     this.isLoading = true;
-    this.requestService.create({
+    const request = {
       categoryId: this.selectedCategory.categoryId,
       subcategoryId: this.selectedSubcategory.subcategoryId,
       quantity: this.requestType === 'SERVICE' ? this.quantity : null,
       preferredDelivery: this.requestType === 'SERVICE' ? this.preferredDelivery : null,
-      cabinNumber: 405,
+      cabinNumber: this.isPublicAccess ? null : this.cabinNumber,
       description: null
-    }).subscribe({
+    };
+    const createRequest = this.isPublicAccess && this.accessToken
+      ? this.requestService.createPublicRequest(this.accessToken, request)
+      : this.requestService.create(request);
+    createRequest.subscribe({
       next: () => { this.screen = 'confirmation'; this.isLoading = false; },
-      error: () => { this.errorMessage = 'No se ha podido enviar la petición.'; this.isLoading = false; }
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido enviar la petición.');
+        this.isLoading = false;
+      }
     });
   }
 
@@ -83,18 +128,28 @@ export class ItWorksComponent {
 
   showRequests(): void {
     this.screen = 'requests';
-    this.requestService.getRequests().subscribe({
+    const requestsRequest = this.isPublicAccess && this.accessToken
+      ? this.requestService.getPublicRequests(this.accessToken)
+      : this.requestService.getRequests();
+    requestsRequest.subscribe({
       next: (requests: ServiceRequest[]) => this.requests = requests,
-      error: () => this.errorMessage = 'No se han podido cargar tus solicitudes.'
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se han podido cargar tus solicitudes.');
+      }
     });
   }
 
   showRequest(request: ServiceRequest): void {
     this.selectedRequest = request;
     this.screen = 'request-detail';
-    this.requestService.getRequest(request.serviceRequestId).subscribe({
+    const detailRequest = this.isPublicAccess && this.accessToken
+      ? this.requestService.getPublicRequest(this.accessToken, request.serviceRequestId)
+      : this.requestService.getRequest(request.serviceRequestId);
+    detailRequest.subscribe({
       next: (detail: ServiceRequest) => this.selectedRequest = detail,
-      error: () => this.errorMessage = 'No se ha podido cargar el detalle.'
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido cargar el detalle.');
+      }
     });
   }
 
@@ -104,7 +159,10 @@ export class ItWorksComponent {
       return;
     }
     this.isLoading = true;
-    this.requestService.cancelRequest(request.serviceRequestId).subscribe({
+    const cancelRequest = this.isPublicAccess && this.accessToken
+      ? this.requestService.cancelPublicRequest(this.accessToken, request.serviceRequestId)
+      : this.requestService.cancelRequest(request.serviceRequestId);
+    cancelRequest.subscribe({
       next: (cancelled: ServiceRequest) => {
         this.isLoading = false;
         this.selectedRequest = cancelled;
@@ -143,6 +201,8 @@ export class ItWorksComponent {
       PENDING: 'Pendiente',
       ASSIGNED: 'Asignada',
       IN_PROGRESS: 'En proceso',
+      PARTIAL: 'Resuelta parcialmente',
+      CANNOT_COMPLETE: 'No se pudo completar',
       RESOLVED: 'Completada',
       CANCELLED: 'Cancelada'
     };
@@ -152,5 +212,35 @@ export class ItWorksComponent {
   logout(): void {
     this.authService.logout();
     this.router.navigate(['/login']);
+  }
+
+  private readonly onWindowFocus = (): void => {
+    if (this.isPublicAccess && this.accessToken
+      && (this.screen === 'requests' || this.screen === 'request-detail')) {
+      this.refreshPublicRequests();
+    }
+  };
+
+  private refreshPublicRequests(): void {
+    if (!this.accessToken) {
+      return;
+    }
+    this.requestService.getPublicRequests(this.accessToken).subscribe({
+      next: (requests) => {
+        this.requests = requests;
+        if (this.selectedRequest) {
+          this.selectedRequest = requests.find((request) =>
+            request.serviceRequestId === this.selectedRequest?.serviceRequestId) ?? null;
+          if (!this.selectedRequest && this.screen === 'request-detail') {
+            this.screen = 'requests';
+          }
+        }
+      },
+      error: (error: HttpErrorResponse) => this.errorMessage = this.readError(error, 'No se han podido actualizar tus solicitudes.')
+    });
+  }
+
+  private readError(error: HttpErrorResponse, fallback: string): string {
+    return typeof error.error?.message === 'string' ? error.error.message : fallback;
   }
 }

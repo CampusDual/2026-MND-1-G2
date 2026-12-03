@@ -42,8 +42,14 @@ export class LaundryComponent implements OnInit, OnDestroy {
 
   load(): void {
     this.stockService.getStock().subscribe({
-      next: (summary: StockSummary) => this.products = summary.products
-        .filter((product) => product.stockType === 'REUSABLE'),
+      next: (summary: StockSummary) => {
+        this.products = summary.products.filter((product) => product.stockType === 'REUSABLE');
+        for (const product of this.products) {
+          if (this.quantities[product.productId] === undefined) {
+            this.quantities[product.productId] = 0;
+          }
+        }
+      },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = typeof error.error?.message === 'string'
           ? error.error.message : 'No se ha podido cargar Lavandería.';
@@ -56,7 +62,9 @@ export class LaundryComponent implements OnInit, OnDestroy {
     if (this.isMoving) {
       return;
     }
-    const quantity = this.quantities[product.productId];
+    const quantity = from === 'PENDING'
+      ? this.quantities[product.productId]
+      : from === 'WASHING' ? product.laundryWashingUnits : product.laundryCleanUnits;
     if (!Number.isInteger(quantity) || quantity <= 0) {
       this.errorMessage = 'Indica una cantidad entera positiva.';
       return;
@@ -68,7 +76,9 @@ export class LaundryComponent implements OnInit, OnDestroy {
       next: () => {
         this.isMoving = false;
         this.successMessage = 'Movimiento registrado correctamente.';
-        this.quantities[product.productId] = 1;
+        if (from === 'PENDING') {
+          this.quantities[product.productId] = 0;
+        }
         this.load();
       },
       error: (error: HttpErrorResponse) => {

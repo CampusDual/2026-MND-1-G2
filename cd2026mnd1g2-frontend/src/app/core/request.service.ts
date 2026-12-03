@@ -83,7 +83,7 @@ export interface AdminRequest {
   description: string;
   quantity: number | null;
   preferredDelivery: string | null;
-  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'RESOLVED' | 'CANCELLED';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_PROGRESS' | 'PARTIAL' | 'CANNOT_COMPLETE' | 'RESOLVED' | 'CANCELLED';
   createdAt: string;
   updatedAt: string;
   workerId: number | null;
@@ -108,6 +108,23 @@ export interface TaskResolution {
   collectedQuantity: number | null;
   products: TaskProductDestination[];
   idempotencyKey: string;
+}
+
+export interface Cabin {
+  cabinId: number;
+  cabinNumber: number;
+  pendingRequestCount: number;
+  latestRequestAt: string | null;
+  activeStayToken: string | null;
+  hasActiveStay: boolean;
+}
+
+export interface CabinStay {
+  stayId: number;
+  cabinId: number;
+  cabinNumber: number;
+  accessToken: string;
+  startedAt: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -175,6 +192,60 @@ export class RequestService {
 
   getAdminRequests(): Observable<AdminRequest[]> {
     return this.http.get<AdminRequest[]>('/api/admin/requests', { headers: this.headers() });
+  }
+
+  getCabins(): Observable<Cabin[]> {
+    return this.http.get<Cabin[]>('/api/admin/cabins', { headers: this.headers() });
+  }
+
+  createCabin(cabinNumber: number): Observable<Cabin> {
+    return this.http.post<Cabin>('/api/admin/cabins', { cabinNumber }, { headers: this.headers() });
+  }
+
+  updateCabin(cabinId: number, cabinNumber: number): Observable<Cabin> {
+    return this.http.put<Cabin>(`/api/admin/cabins/${cabinId}`, { cabinNumber }, { headers: this.headers() });
+  }
+
+  deleteCabin(cabinId: number): Observable<{ deactivated: boolean }> {
+    return this.http.delete<{ deactivated: boolean }>(`/api/admin/cabins/${cabinId}`, {
+      headers: this.headers()
+    });
+  }
+
+  startCabinStay(cabinId: number): Observable<CabinStay> {
+    return this.http.post<CabinStay>(`/api/admin/cabins/${cabinId}/stays`, {}, { headers: this.headers() });
+  }
+
+  endCabinStay(cabinId: number): Observable<void> {
+    return this.http.post<void>(`/api/admin/cabins/${cabinId}/stays/end`, {}, { headers: this.headers() });
+  }
+
+  getPublicCabin(token: string): Observable<{ cabinNumber: number }> {
+    return this.http.get<{ cabinNumber: number }>(`/api/public/cabins/${encodeURIComponent(token)}`);
+  }
+
+  getPublicCategories(token: string, type: 'INCIDENT' | 'SERVICE'): Observable<RequestCategory[]> {
+    return this.http.get<RequestCategory[]>(
+      `/api/public/cabins/${encodeURIComponent(token)}/categories?type=${type}`);
+  }
+
+  createPublicRequest(token: string, request: ServiceRequestCreate): Observable<ServiceRequest> {
+    return this.http.post<ServiceRequest>(
+      `/api/public/cabins/${encodeURIComponent(token)}/requests`, request);
+  }
+
+  getPublicRequests(token: string): Observable<ServiceRequest[]> {
+    return this.http.get<ServiceRequest[]>(`/api/public/cabins/${encodeURIComponent(token)}/requests`);
+  }
+
+  getPublicRequest(token: string, requestId: number): Observable<ServiceRequest> {
+    return this.http.get<ServiceRequest>(
+      `/api/public/cabins/${encodeURIComponent(token)}/requests/${requestId}`);
+  }
+
+  cancelPublicRequest(token: string, requestId: number): Observable<ServiceRequest> {
+    return this.http.post<ServiceRequest>(
+      `/api/public/cabins/${encodeURIComponent(token)}/requests/${requestId}/cancel`, {});
   }
 
   assignAdminRequest(requestId: number, workerId: number): Observable<AdminRequest> {
