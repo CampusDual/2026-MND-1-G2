@@ -145,7 +145,7 @@ public class CabinServiceImpl implements CabinService {
     }
 
     private CabinEntity findActiveCabinForUpdate(Long cabinId) {
-        if (cabinId == null || cabinId <= 0) {
+        if (cabinId == null || cabinId < 0) {
             throw new IllegalArgumentException("El identificador del camarote no es válido");
         }
         return cabinRepository.findByIdForUpdate(cabinId)

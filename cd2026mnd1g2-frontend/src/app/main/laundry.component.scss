@@ -9,3 +9,33 @@
 .laundry-card button { width:max-content; }
 .error-message { color:#a52a2a; padding:12px 24px; }
 .success-message { color:#18794e; padding:12px 24px; }
+
+:host { display: block; min-height: 100vh; background: #f2f8fa; color: #183746; }
+.laundry-page { min-height: 100vh; background: transparent; }
+.laundry-header { min-height: 76px; padding: 12px clamp(16px, 5vw, 72px); background: #164b68; box-shadow: 0 4px 18px rgba(22,75,104,.12); }
+.laundry-header > div { display: flex; flex-direction: column; }
+.laundry-header strong { font-size: .9rem; letter-spacing: .04em; }
+.laundry-header nav { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.laundry-header nav button { min-height: 38px; border-radius: 8px; padding: 8px 11px; color: #edf9fb; font-weight: 700; }
+.laundry-header nav button:hover { background: rgba(255,255,255,.12); }
+.laundry-page > .error-message, .laundry-page > .success-message { max-width: 1280px; margin: 18px auto 0; border-radius: 10px; padding: 12px 16px; }
+.laundry-page > .error-message { background: #fff0f0; color: #a22e38; }
+.laundry-page > .success-message { background: #e6f5ee; color: #1d714e; }
+.laundry-columns { max-width: 1320px; margin: 0 auto; padding: clamp(24px, 4vw, 44px) clamp(16px, 3vw, 36px) 56px; gap: 18px; }
+.laundry-columns > article { min-width: 0; min-height: 260px; border: 1px solid #dce9ed; border-radius: 18px; padding: 22px; background: #fff; box-shadow: 0 10px 26px rgba(22,75,104,.055); }
+.laundry-columns h2 { margin: 0 0 16px; padding-bottom: 12px; border-bottom: 1px solid #edf3f5; color: #164b68; font-size: 1.1rem; }
+.laundry-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; margin-top: 10px; border-color: #dce9ed; border-radius: 12px; padding: 14px; background: #fbfdfe; }
+.laundry-card strong { color: #315568; }
+.laundry-card > span { border-radius: 999px; padding: 4px 9px; background: #e9f4f7; color: #164b68; font-size: .82rem; font-weight: 750; }
+.laundry-card input { grid-column: 1 / 2; width: min(100%, 150px); min-height: 40px; border: 1px solid #d7e6eb; border-radius: 9px; padding: 8px 10px; background: white; }
+.laundry-card button { grid-column: 2 / 3; grid-row: 2; min-height: 40px; border: 0; border-radius: 9px; padding: 8px 12px; background: #167f9f; color: white; font-weight: 700; }
+.laundry-card button:hover:not(:disabled) { background: #164b68; }
+@media (max-width: 900px) { .laundry-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .laundry-header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .laundry-header nav { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; }
+  .laundry-header nav button { flex: 0 0 auto; }
+  .laundry-columns { grid-template-columns: 1fr; padding: 22px 14px 38px; }
+  .laundry-columns > article { padding: 17px; }
+  .laundry-page > .error-message, .laundry-page > .success-message { margin-right: 14px; margin-left: 14px; }
+}

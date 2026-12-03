@@ -40,3 +40,46 @@
   .header-link { padding: 8px 5px; font-size: .8rem; }
   .assignment-controls { grid-template-columns: 1fr; }
 }
+
+:host { background: #f2f8fa; color: #183746; }
+.admin-header { min-height: 76px; height: auto; padding: 12px clamp(16px, 5vw, 72px); background: #164b68; box-shadow: 0 4px 18px rgba(22, 75, 104, .12); }
+.admin-header strong { font-size: .9rem; letter-spacing: .04em; }
+.admin-header nav { flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.admin-header .header-link { border-radius: 8px; padding: 9px 11px; color: #edf9fb; font-size: .85rem; }
+.admin-header .header-link:hover { background: rgba(255,255,255,.12); }
+.admin-content { max-width: 1280px; padding: clamp(24px, 4vw, 48px) clamp(16px, 3vw, 36px) 60px; }
+.page-heading { margin-bottom: 30px; }
+.page-heading h1 { color: #164b68; font-size: clamp(1.7rem, 3vw, 2.25rem); letter-spacing: -.035em; }
+.page-heading p { max-width: 650px; line-height: 1.65; }
+.page-heading > div:last-child { display: flex; flex-wrap: wrap; gap: 9px; }
+.refresh-button, .assign-button { border: 1px solid transparent; border-radius: 10px; background: #167f9f; box-shadow: 0 4px 12px rgba(22, 127, 159, .13); }
+.refresh-button:hover:not(:disabled), .assign-button:hover:not(:disabled) { background: #164b68; transform: translateY(-1px); }
+.admin-content .request-section { margin-top: 28px; padding: 22px; border: 1px solid #dce9ed; border-radius: 18px; background: #fff; box-shadow: 0 8px 24px rgba(22, 75, 104, .045); }
+.request-section h2 { margin: 0 0 16px; color: #164b68; font-size: 1.15rem; }
+.request-section h2 span { background: #e9f4f7; color: #167f9f; }
+.request-card { border: 1px solid #dce9ed; box-shadow: 0 7px 20px rgba(22, 75, 104, .055); }
+.request-card h3 { color: #164b68; }
+.request-card dl { gap: 8px; }
+.request-card dl > div { padding-bottom: 7px; border-bottom: 1px solid #edf3f5; }
+.request-card dl > div:last-child { border-bottom: 0; }
+.request-card dt { color: #607986; }
+.request-card dd { color: #315568; }
+.request-card .assignment-controls { padding-top: 13px; border-top: 1px solid #edf3f5; }
+.assignment-controls label { color: #315568; }
+.assignment-controls select { min-height: 42px; border-color: #d7e6eb; border-radius: 9px; }
+.admin-content .status { background: #fff3d8; color: #855800; }
+.admin-content .status-progress { background: #e6f5ee; color: #23845b; }
+.admin-content .status-done { background: #edf2f4; color: #607986; }
+.admin-content .error-message { background: #fff0f0; color: #a22e38; }
+.admin-content .success-message { background: #e6f5ee; color: #1d714e; }
+.admin-content .empty, .admin-content .loading { color: #607986; }
+@media (max-width: 760px) {
+  .admin-header { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .admin-header nav { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; }
+  .admin-header .header-link { flex: 0 0 auto; }
+  .admin-content { padding: 22px 14px 40px; }
+  .page-heading { align-items: flex-start; flex-direction: column; }
+  .admin-content .request-section { padding: 16px; }
+  .request-grid { grid-template-columns: minmax(0, 1fr); }
+  .assignment-controls { grid-template-columns: 1fr; }
+}

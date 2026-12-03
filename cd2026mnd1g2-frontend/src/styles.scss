@@ -1,27 +1,55 @@
 :root {
-  --cruise-navy: #16324f;
-  --cruise-blue: #356b8c;
-  --cruise-ocean: #4f829c;
-  --cruise-turquoise: #78abb1;
-  --cruise-sand: #f3eee4;
-  --cruise-warm-white: #fbfaf7;
-  --cruise-text: #23323d;
-  --cruise-muted: #677984;
-  --cruise-border: #dce4e7;
-  --cruise-danger: #a34f48;
-  --cruise-success: #407568;
-  --cruise-warning: #9a763c;
+  color-scheme: light;
+  --ocean-marine: #164b68;
+  --ocean-blue: #167f9f;
+  --ocean-turquoise: #43b8c5;
+  --ocean-ice: #f2f8fa;
+  --ocean-surface: #ffffff;
+  --ocean-surface-soft: #f7fbfc;
+  --ocean-text: #183746;
+  --ocean-muted: #607986;
+  --ocean-border: #d7e6eb;
+  --ocean-success: #23845b;
+  --ocean-success-bg: #e6f5ee;
+  --ocean-warning: #9a6500;
+  --ocean-warning-bg: #fff3d8;
+  --ocean-error: #b13d46;
+  --ocean-error-bg: #fff0f0;
+  --ocean-info: #256d99;
+  --ocean-info-bg: #e9f4fa;
+  --ocean-shadow: 0 14px 36px rgba(22, 75, 104, .08);
+  --cruise-navy: var(--ocean-marine);
+  --cruise-blue: var(--ocean-blue);
+  --cruise-ocean: var(--ocean-blue);
+  --cruise-turquoise: var(--ocean-turquoise);
+  --cruise-sand: var(--ocean-ice);
+  --cruise-warm-white: var(--ocean-ice);
+  --cruise-text: var(--ocean-text);
+  --cruise-muted: var(--ocean-muted);
+  --cruise-border: var(--ocean-border);
+  --cruise-danger: var(--ocean-error);
+  --cruise-success: var(--ocean-success);
+  --cruise-warning: var(--ocean-warning);
 }
 
 * {
   box-sizing: border-box;
 }
 
+html {
+  min-width: 320px;
+  background: var(--ocean-ice);
+}
+
 body {
+  min-width: 320px;
+  min-height: 100vh;
   margin: 0;
-  color: var(--cruise-text);
-  background: var(--cruise-warm-white);
+  color: var(--ocean-text);
+  background: var(--ocean-ice);
   font-family: Inter, "Segoe UI", Arial, sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
 button,
@@ -33,18 +61,36 @@ textarea {
 
 button {
   cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease,
+    box-shadow .18s ease, transform .18s ease;
 }
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: .58;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(67, 184, 197, .72);
+  outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+  color: var(--ocean-text);
+}
+
+::selection {
+  color: var(--ocean-marine);
+  background: rgba(67, 184, 197, .22);
 }
 
 .priority-badge,
 .priority-filters button,
 .worker-row,
 .cancel-button {
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .priority-badge {
@@ -52,18 +98,18 @@ button:disabled {
   align-items: center;
   width: fit-content;
   margin: 6px 0;
-  padding: 4px 8px;
-  border: 1px solid var(--cruise-border);
-  background: #f6f8f8;
-  color: var(--cruise-text);
-  font-size: 0.78rem;
-  font-weight: 700;
+  padding: 5px 10px;
+  border: 1px solid var(--ocean-border);
+  background: var(--ocean-surface-soft);
+  color: var(--ocean-text);
+  font-size: .78rem;
+  font-weight: 750;
 }
 
 .priority-badge[data-priority="URGENTE"] {
-  border-color: #d7a39d;
-  background: #fff7f5;
-  color: var(--cruise-danger);
+  border-color: #efc3c4;
+  background: var(--ocean-error-bg);
+  color: var(--ocean-error);
 }
 
 .priority-filters {
@@ -74,21 +120,26 @@ button:disabled {
 }
 
 .priority-filters button {
-  border: 1px solid var(--cruise-border);
-  background: #fff;
-  color: var(--cruise-text);
+  border: 1px solid var(--ocean-border);
+  background: var(--ocean-surface);
+  color: var(--ocean-text);
   padding: 8px 12px;
 }
 
+.priority-filters button:hover {
+  border-color: var(--ocean-turquoise);
+  background: var(--ocean-info-bg);
+}
+
 .priority-filters button.active {
-  border-color: var(--cruise-blue);
-  background: var(--cruise-navy);
-  color: #fff;
+  border-color: var(--ocean-marine);
+  background: var(--ocean-marine);
+  color: white;
 }
 
 .worker-list {
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 
 .worker-row {
@@ -96,15 +147,20 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 12px;
-  border: 1px solid var(--cruise-border);
-  background: #fff;
+  padding: 14px 16px;
+  border: 1px solid var(--ocean-border);
+  background: var(--ocean-surface);
 }
 
-.worker-row div {
+.worker-row > div {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+}
+
+.worker-row > div > span {
+  color: var(--ocean-muted);
+  font-size: .86rem;
 }
 
 .worker-actions {
@@ -114,8 +170,27 @@ button:disabled {
 
 .deactivate-button,
 .cancel-button {
-  border: 1px solid #d7a39d;
-  background: #fff7f5;
-  color: var(--cruise-danger);
+  border: 1px solid #efc3c4;
+  background: var(--ocean-error-bg);
+  color: var(--ocean-error);
   padding: 8px 12px;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .worker-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
 }
