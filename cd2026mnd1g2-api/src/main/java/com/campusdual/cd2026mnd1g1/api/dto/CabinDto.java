@@ -8,6 +8,7 @@ public record CabinDto(
         Integer pendingRequestCount,
         LocalDateTime latestRequestAt,
         String activeStayToken,
-        Boolean hasActiveStay
+        Boolean hasActiveStay,
+        Boolean active
 ) {
 }

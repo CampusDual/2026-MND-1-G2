@@ -313,8 +313,8 @@ paths:
   /api/workers:
     get:
       tags: [Workers]
-      summary: Lista los trabajadores registrados
-      description: Solo ROLE_ADMIN; devuelve los trabajadores que puede consultar desde el panel de tareas.
+      summary: Lista los trabajadores registrados, incluidos los desactivados
+      description: Solo ROLE_ADMIN; el resultado incluye el estado necesario para la gestión y asignaciones.
       responses:
         '200':
           description: Trabajadores disponibles
@@ -363,20 +363,62 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-  /api/workers/{workerId}/deactivate:
-    post:
+    delete:
       tags: [Workers]
-      summary: Desactiva un trabajador conservando su histórico
+      summary: Elimina definitivamente un trabajador sin historial asociado
+      description: Solo ROLE_ADMIN; devuelve un error 409 si hay tareas o movimientos que deban conservarse.
       parameters:
         - in: path
           name: workerId
           required: true
           schema: { type: integer, format: int64, minimum: 1 }
       responses:
-        '200': { description: Trabajador desactivado }
+        '204': { description: Trabajador y usuario asociado eliminados definitivamente }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/workers/{workerId}/deactivate:
+    post:
+      tags: [Workers]
+      summary: Desactiva un trabajador conservando su histórico
+      description: Solo ROLE_ADMIN. El trabajador deja de iniciar sesión y de recibir nuevas tareas.
+      parameters:
+        - in: path
+          name: workerId
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Trabajador desactivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkerDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/workers/{workerId}/activate:
+    post:
+      tags: [Workers]
+      summary: Reactiva un trabajador conservando su histórico
+      description: Solo ROLE_ADMIN.
+      parameters:
+        - in: path
+          name: workerId
+          required: true
+          schema: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '200':
+          description: Trabajador reactivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkerDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
   /api/workers/me:
     get:
       tags: [Workers]
@@ -758,7 +800,8 @@ paths:
   /api/stock/laundry/move:
     post:
       tags: [Stock]
-      summary: Mueve cantidades entre estados de lavandería o al almacén (solo administrador)
+      summary: Mueve cantidades entre estados de lavandería o al almacén
+      description: Disponible para ROLE_ADMIN y trabajadores de HOUSEKEEPING. Los cambios generales de inventario siguen limitados a ROLE_ADMIN.
       requestBody:
         required: true
         content:
@@ -772,11 +815,11 @@ paths:
   /api/admin/cabins:
     get:
       tags: [Administration]
-      summary: Lista camarotes activos con resumen de solicitudes
+      summary: Lista camarotes activos e inactivos con resumen de solicitudes
       security: [{ basicAuth: [] }]
       responses:
         '200':
-          description: Lista completa de camarotes activos
+          description: Lista completa de camarotes, incluidos los desactivados
           content:
             application/json:
               schema:
@@ -808,7 +851,7 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/admin/cabins/{cabinId}:
     parameters:
-      - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 0 } }
     put:
       tags: [Administration]
       summary: Actualiza el número del camarote sin rotar su token
@@ -833,18 +876,49 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
     delete:
       tags: [Administration]
-      summary: Elimina o desactiva un camarote conservando su historial
+      summary: Elimina definitivamente un camarote sin estancias ni solicitudes
+      description: Si conserva registros históricos, devuelve 409 y el administrador debe desactivarlo para preservar los datos.
       security: [{ basicAuth: [] }]
       responses:
-        '200':
-          description: Resultado de la baja
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/CabinDeleteDto' }
+        '204': { description: Camarote eliminado definitivamente }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/cabins/{cabinId}/deactivate:
+    post:
+      tags: [Administration]
+      summary: Desactiva un camarote y finaliza su estancia activa conservando el historial
+      security: [{ basicAuth: [] }]
+      parameters:
+        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 0 } }
+      responses:
+        '204': { description: Camarote desactivado; no admite nuevas estancias ni accesos }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/admin/cabins/{cabinId}/activate:
+    post:
+      tags: [Administration]
+      summary: Reactiva un camarote conservando su historial
+      security: [{ basicAuth: [] }]
+      parameters:
+        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 0 } }
+      responses:
+        '200':
+          description: Camarote reactivado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CabinDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/admin/cabins/{cabinId}/stays:
     post:
@@ -852,7 +926,7 @@ paths:
       summary: Inicia una estancia y devuelve su código de acceso una sola vez
       security: [{ basicAuth: [] }]
       parameters:
-        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 0 } }
       responses:
         '201':
           description: Estancia iniciada; el código debe entregarse al pasajero y no se vuelve a recuperar
@@ -870,7 +944,7 @@ paths:
       summary: Finaliza la estancia activa de un camarote
       security: [{ basicAuth: [] }]
       parameters:
-        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+        - { in: path, name: cabinId, required: true, schema: { type: integer, format: int64, minimum: 0 } }
       responses:
         '204': { description: Estancia finalizada }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1393,7 +1467,7 @@ components:
         changedAt: { type: string, format: date-time }
     CabinDto:
       type: object
-      required: [cabinId, cabinNumber, pendingRequestCount, hasActiveStay]
+      required: [cabinId, cabinNumber, pendingRequestCount, hasActiveStay, active]
       properties:
         cabinId: { type: integer, format: int64, minimum: 1 }
         cabinNumber: { type: integer, minimum: 1 }
@@ -1401,16 +1475,12 @@ components:
         latestRequestAt: { type: string, format: date-time, nullable: true }
         activeStayToken: { type: string, minLength: 40, maxLength: 64, nullable: true }
         hasActiveStay: { type: boolean }
+        active: { type: boolean }
     CabinUpsertDto:
       type: object
       required: [cabinNumber]
       properties:
         cabinNumber: { type: integer, minimum: 1 }
-    CabinDeleteDto:
-      type: object
-      required: [deactivated]
-      properties:
-        deactivated: { type: boolean, description: True si conserva el historial y desactiva el camarote }
     CabinStayDto:
       type: object
       required: [stayId, cabinId, cabinNumber, accessToken, startedAt]

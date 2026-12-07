@@ -56,7 +56,7 @@ class CabinManagementIT {
 
     @Test
     @Transactional
-    void shouldManageCabinWithZeroIdAndPreserveRelatedDataWhenDeleted() throws Exception {
+    void shouldManageCabinWithZeroIdAndPreserveRelatedDataWhenDeactivated() throws Exception {
         int updatedCabinNumber = 900_000 + (int) (System.nanoTime() % 100_000);
         JsonNode updatedCabin = objectMapper.readTree(mockMvc.perform(put("/api/admin/cabins/0")
                         .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
@@ -91,13 +91,17 @@ class CabinManagementIT {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         long requestId = request.path("serviceRequestId").asLong();
 
-        JsonNode deletion = objectMapper.readTree(mockMvc.perform(delete("/api/admin/cabins/0")
+        mockMvc.perform(post("/api/admin/cabins/0/deactivate")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuthorization()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/admin/cabins/0")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuthorization()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/admin/cabins/0/deactivate")
                         .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+                .andExpect(status().isNoContent());
 
         entityManager.flush();
-        assertThat(deletion.path("deactivated").asBoolean()).isTrue();
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM cabins WHERE cabin_id = 0 AND active = FALSE", Integer.class)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
@@ -106,6 +110,20 @@ class CabinManagementIT {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM service_requests WHERE service_request_id = ? AND cabin_id = 0 AND stay_id = ?",
                 Integer.class, requestId, stayId)).isEqualTo(1);
+        mockMvc.perform(get("/api/public/cabins/" + accessToken))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/admin/cabins/0/stays")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/admin/cabins/0")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/admin/cabins/0/activate")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cabins WHERE cabin_id = 0 AND active = TRUE", Integer.class)).isEqualTo(1);
         mockMvc.perform(get("/api/public/cabins/" + accessToken))
                 .andExpect(status().isConflict());
     }
@@ -200,13 +218,47 @@ class CabinManagementIT {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(adminCabins).contains("\"activeStayToken\":\"" + secondToken + "\"");
         assertThat(adminCabins).doesNotContain(firstToken);
+        mockMvc.perform(post("/api/admin/cabins/" + cabinId + "/deactivate")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isNoContent());
         mockMvc.perform(delete("/api/admin/cabins/" + cabinId)
                         .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
-                .andExpect(status().isOk());
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    @Transactional
+    void shouldPermanentlyDeleteCabinWithoutHistoryAndAllowNumberReuse() throws Exception {
+        int cabinNumber = 900_000 + (int) (System.nanoTime() % 100_000);
+        JsonNode createdCabin = objectMapper.readTree(mockMvc.perform(post("/api/admin/cabins")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cabinNumber\":" + cabinNumber + "}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        long cabinId = createdCabin.path("cabinId").asLong();
+
+        mockMvc.perform(delete("/api/admin/cabins/" + cabinId)
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isNoContent());
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM cabins WHERE cabin_id = ?", Integer.class, cabinId)).isZero();
+
+        mockMvc.perform(post("/api/admin/cabins")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cabinNumber\":" + cabinNumber + "}"))
+                .andExpect(status().isCreated());
     }
 
     private String adminAuthorization() {
         return "Basic " + Base64.getEncoder().encodeToString(
                 "admin:admin1234".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String workerAuthorization() {
+        return "Basic " + Base64.getEncoder().encodeToString(
+                "Laura Méndez:worker1234".getBytes(StandardCharsets.UTF_8));
     }
 }

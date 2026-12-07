@@ -53,9 +53,11 @@ public interface StockRepository extends JpaRepository<StockEntity, Long> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
-            SELECT stock FROM StockEntity stock
-            WHERE stock.subcategory.subcategoryId = :subcategoryId
+            SELECT DISTINCT stock FROM StockEntity stock
+            JOIN stock.subcategories subcategory
+            WHERE subcategory.subcategoryId = :subcategoryId
+            ORDER BY stock.productId
             """)
-    Optional<StockEntity> findBySubcategorySubcategoryIdForUpdate(
+    List<StockEntity> findAllBySubcategorySubcategoryIdForUpdate(
             @Param("subcategoryId") Long subcategoryId);
 }

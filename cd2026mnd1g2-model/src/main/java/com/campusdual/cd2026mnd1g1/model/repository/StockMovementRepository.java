@@ -12,5 +12,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovementEnti
 
     List<StockMovementEntity> findAllByServiceRequestServiceRequestId(Long serviceRequestId);
 
+    boolean existsByWorkerWorkerId(Long workerId);
+
     Optional<StockMovementEntity> findByIdempotencyKey(String idempotencyKey);
 }

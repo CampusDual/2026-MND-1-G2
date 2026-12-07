@@ -20,8 +20,8 @@ public class StockEntity {
     @Column(length = 255)
     private String description;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = true)
-    @JoinColumn(name = "subcategory_id", unique = true)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
+    @JoinColumn(name = "subcategory_id")
     private RequestSubcategoryEntity subcategory;
 
     @ManyToMany(fetch = FetchType.LAZY)

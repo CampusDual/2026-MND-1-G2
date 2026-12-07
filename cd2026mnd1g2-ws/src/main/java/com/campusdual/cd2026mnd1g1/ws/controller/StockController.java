@@ -8,6 +8,7 @@ import com.campusdual.cd2026mnd1g1.api.dto.StockSummaryDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockUpdateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.LaundryMoveDto;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
+import com.campusdual.cd2026mnd1g1.api.service.RequestService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -36,10 +37,13 @@ public class StockController {
 
     private final StockService stockService;
     private final StockEventController stockEventController;
+    private final RequestService requestService;
 
-    public StockController(StockService stockService, StockEventController stockEventController) {
+    public StockController(StockService stockService, StockEventController stockEventController,
+                           RequestService requestService) {
         this.stockService = stockService;
         this.stockEventController = stockEventController;
+        this.requestService = requestService;
     }
 
     /**
@@ -53,10 +57,16 @@ public class StockController {
     }
 
     @PostMapping("/laundry/move")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'WORKER')")
     public ResponseEntity<StockProductDto> moveLaundry(
             @RequestBody LaundryMoveDto request,
-            Principal principal) {
+            Principal principal,
+            Authentication authentication) {
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+        if (!isAdmin && !"HOUSEKEEPING".equals(requestService.findCurrentWorker(principal.getName()).department())) {
+            throw new AccessDeniedException("Solo Housekeeping y administración pueden gestionar Lavandería");
+        }
         return ResponseEntity.ok(stockService.moveLaundry(request, principal.getName()));
     }
 

@@ -1,16 +1,4 @@
 <main class="cabins-page">
-  <header class="cabins-header">
-    <div><span class="ship-name">CRUCERO</span><strong>OPERACIONES</strong></div>
-    <nav>
-      <button type="button" (click)="goToAdmin()">Panel</button>
-      <button type="button" class="active">Camarotes</button>
-      <button type="button" (click)="goToWorkers()">Solicitudes</button>
-      <button type="button" (click)="goToStock()">Stock</button>
-      <button type="button" (click)="goToLaundry()">Lavandería</button>
-      <button type="button" (click)="logout()">Cerrar sesión</button>
-    </nav>
-  </header>
-
   <section class="cabins-content">
     <div class="page-heading">
       <div>
@@ -24,7 +12,7 @@
     @if (successMessage) { <p class="message success-message" role="status">{{ successMessage }}</p> }
 
     <section class="summary-grid" aria-label="Resumen de camarotes">
-      <article><strong>{{ cabins.length }}</strong><span>Camarotes activos</span></article>
+      <article><strong>{{ activeCabinCount }}</strong><span>Camarotes activos</span></article>
       <article><strong>{{ cabinsWithPending }}</strong><span>Con solicitudes pendientes</span></article>
       <article><strong>{{ cabinsWithoutPending }}</strong><span>Sin solicitudes pendientes</span></article>
     </section>
@@ -40,6 +28,14 @@
         <button type="button" [class.selected]="statusFilter === 'PENDING'" (click)="statusFilter = 'PENDING'">Con pendientes</button>
         <button type="button" [class.selected]="statusFilter === 'CLEAR'" (click)="statusFilter = 'CLEAR'">Sin pendientes</button>
       </div>
+      <label class="cabin-state-filter">
+        <span>Disponibilidad</span>
+        <select [(ngModel)]="cabinStateFilter">
+          <option value="ACTIVE">Activos</option>
+          <option value="INACTIVE">Inactivos</option>
+          <option value="ALL">Todos</option>
+        </select>
+      </label>
       <button type="button" class="refresh-button" (click)="loadData()" [disabled]="isLoading">Actualizar</button>
     </section>
 
@@ -49,6 +45,7 @@
           <thead>
             <tr>
               <th>CAMAROTE</th>
+              <th>ESTADO</th>
               <th>ESTADO DE SOLICITUDES</th>
               <th>ÚLTIMA SOLICITUD</th>
               <th>ACCIONES</th>
@@ -59,6 +56,11 @@
               <tr tabindex="0" (click)="selectCabin(cabin)" (keydown.enter)="selectCabin(cabin)">
                 <td><button class="cabin-number" type="button" (click)="selectCabin(cabin)">{{ cabin.cabinNumber }}</button></td>
                 <td>
+                  <span class="status" [class.active-state]="cabin.active" [class.inactive-state]="!cabin.active">
+                    {{ cabin.active ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+                <td>
                   @if (cabin.pendingRequestCount > 0) {
                     <span class="status pending">{{ cabin.pendingRequestCount }} solicitud{{ cabin.pendingRequestCount === 1 ? '' : 'es' }} pendiente{{ cabin.pendingRequestCount === 1 ? '' : 's' }}</span>
                   } @else {
@@ -67,12 +69,19 @@
                 </td>
                 <td>{{ cabin.latestRequestAt ? (cabin.latestRequestAt | date:'short') : '—' }}</td>
                 <td class="actions">
-                  <button type="button" (click)="editCabin(cabin, $event)">Editar</button>
-                  <button type="button" class="delete" (click)="deleteCabin(cabin, $event)">Eliminar</button>
+                  @if (cabin.active) {
+                    <button type="button" (click)="editCabin(cabin, $event)">Editar</button>
+                  }
+                  @if (cabin.active) {
+                    <button type="button" class="deactivate" (click)="deactivateCabin(cabin, $event)">Desactivar</button>
+                  } @else {
+                    <button type="button" class="activate" (click)="activateCabin(cabin, $event)">Reactivar</button>
+                  }
+                  <button type="button" class="delete" (click)="deleteCabin(cabin, $event)">Eliminar definitivamente</button>
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="4" class="empty">{{ isLoading ? 'Cargando camarotes...' : 'No hay camarotes que coincidan con el filtro.' }}</td></tr>
+              <tr><td colspan="5" class="empty">{{ isLoading ? 'Cargando camarotes...' : 'No hay camarotes que coincidan con el filtro.' }}</td></tr>
             }
           </tbody>
         </table>
@@ -129,7 +138,9 @@
 
         <section class="drawer-section access-section">
           <h3>Acceso del cliente</h3>
-          @if (selectedCabin.hasActiveStay) {
+          @if (!selectedCabin.active) {
+            <p class="muted">El camarote está desactivado; no se pueden iniciar estancias ni generar nuevos accesos.</p>
+          } @else if (selectedCabin.hasActiveStay) {
             <p class="stay-active">● Enlace activo para esta estancia</p>
             @if (cabinUrl) {
               <label>URL de esta estancia

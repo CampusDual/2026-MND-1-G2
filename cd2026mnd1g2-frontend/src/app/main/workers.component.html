@@ -1,21 +1,4 @@
 <main class="workers-page">
-  <header class="workers-header">
-    <div>
-      <span class="ship-name">CRUCERO</span>
-      <strong>TRABAJADORES</strong>
-    </div>
-    <nav>
-      @if (isAdmin) {
-        <button type="button" class="header-link" (click)="goToAdmin()">Administrador</button>
-      }
-      <button type="button" class="header-link" (click)="goToStock()">Stock</button>
-      @if (isAdmin || department === 'HOUSEKEEPING') {
-        <button type="button" class="header-link" (click)="goToLaundry()">Lavandería</button>
-      }
-      <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
-    </nav>
-  </header>
-
   @if (isAdmin) {
     <section class="worker-selector" aria-label="Trabajador seleccionado">
       <label for="worker-select">Trabajador</label>

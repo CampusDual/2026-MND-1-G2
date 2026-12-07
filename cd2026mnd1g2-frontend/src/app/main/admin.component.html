@@ -1,18 +1,4 @@
 <main class="admin-page">
-  <header class="admin-header">
-    <div>
-      <span class="ship-name">CRUCERO</span>
-      <strong>ADMINISTRACIÓN DE TAREAS</strong>
-    </div>
-    <nav>
-      <button type="button" class="header-link" (click)="goToCabins()">Camarotes</button>
-      <button type="button" class="header-link" (click)="goToWorkers()">Trabajadores</button>
-      <button type="button" class="header-link" (click)="goToStock()">Stock</button>
-      <button type="button" class="header-link" (click)="goToLaundry()">Lavandería</button>
-      <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
-    </nav>
-  </header>
-
   <section class="admin-content">
     <div class="page-heading">
       <div>
@@ -28,6 +14,12 @@
     @if (errorMessage) { <p class="message error-message" role="alert">{{ errorMessage }}</p> }
     @if (successMessage) { <p class="message success-message" role="status">{{ successMessage }}</p> }
     @if (isLoading) { <p class="loading">Cargando solicitudes...</p> }
+
+    <section class="admin-summary" aria-label="Resumen de gestión">
+      <article><strong>{{ activeWorkerCount }}</strong><span>Trabajadores activos</span></article>
+      <article><strong>{{ unassignedRequests.length }}</strong><span>Tareas pendientes</span></article>
+      <article><strong>{{ assignedRequests.length }}</strong><span>Tareas asignadas</span></article>
+    </section>
 
     @if (showWorkerForm) {
       <section class="request-section">
@@ -53,28 +45,38 @@
       </section>
     }
 
-    <section class="request-section">
-      <h2>Trabajadores <span>{{ workers.length }}</span></h2>
+    <details class="request-section overview-section">
+      <summary><span>Trabajadores</span><strong>{{ workers.length }}</strong></summary>
+      <div class="worker-list-tools">
       <label class="worker-search">
         <span>Buscar trabajador</span>
         <input type="search" [(ngModel)]="workerSearchTerm" placeholder="Nombre o departamento">
       </label>
+      <label class="worker-state-filter">
+        <span>Estado</span>
+        <select [(ngModel)]="workerStateFilter">
+          <option value="ACTIVE">Activos</option>
+          <option value="INACTIVE">Inactivos</option>
+          <option value="ALL">Todos</option>
+        </select>
+      </label>
+      </div>
       <div class="worker-list">
         @for (worker of filteredWorkers; track worker.workerId) {
           <article class="worker-row">
             <button type="button" class="worker-summary" (click)="openWorkerDetails(worker)">
               <strong>{{ worker.username }}</strong>
-              <span>{{ worker.department }}</span>
+              <span>{{ worker.department }} · {{ worker.active ? 'Activo' : 'Inactivo' }}</span>
             </button>
           </article>
         } @empty {
           <p class="empty">{{ workerSearchTerm ? 'No hay trabajadores que coincidan con la búsqueda.' : 'No hay trabajadores registrados.' }}</p>
         }
       </div>
-    </section>
+    </details>
 
-    <section class="request-section">
-      <h2>Sin asignar <span>{{ unassignedRequests.length }}</span></h2>
+    <details class="request-section overview-section">
+      <summary><span>Tareas pendientes de asignación</span><strong>{{ unassignedRequests.length }}</strong></summary>
       @if (unassignedRequests.length === 0 && !isLoading) {
         <p class="empty">No hay tareas pendientes de asignación.</p>
       }
@@ -100,7 +102,7 @@
                 <select [(ngModel)]="workerSelections[request.serviceRequestId]"
                   name="worker-{{ request.serviceRequestId }}">
                   <option [ngValue]="null">Selecciona un trabajador</option>
-                  @for (worker of workers; track worker.workerId) {
+                  @for (worker of activeWorkers; track worker.workerId) {
                     <option [ngValue]="worker.workerId">{{ worker.username }} · {{ worker.department }}</option>
                   }
                 </select>
@@ -112,10 +114,10 @@
           </article>
         }
       </div>
-    </section>
+    </details>
 
-    <section class="request-section">
-      <h2>Tareas asignadas <span>{{ assignedRequests.length }}</span></h2>
+    <details class="request-section overview-section">
+      <summary><span>Tareas asignadas</span><strong>{{ assignedRequests.length }}</strong></summary>
       @if (assignedRequests.length === 0 && !isLoading) {
         <p class="empty">Todavía no hay tareas asignadas.</p>
       }
@@ -149,7 +151,7 @@
                   <span>Reasignar a</span>
                   <select [(ngModel)]="workerSelections[request.serviceRequestId]"
                     name="reassign-{{ request.serviceRequestId }}">
-                    @for (worker of workers; track worker.workerId) {
+                    @for (worker of activeWorkers; track worker.workerId) {
                       <option [ngValue]="worker.workerId">{{ worker.username }}</option>
                     }
                   </select>
@@ -162,7 +164,7 @@
           </article>
         }
       </div>
-    </section>
+    </details>
   </section>
 
   @if (selectedWorker) {
@@ -179,7 +181,14 @@
         </dl>
         <div class="worker-modal-actions">
           <button type="button" class="assign-button" (click)="editWorker(selectedWorker)">Editar</button>
-          <button type="button" class="deactivate-button" (click)="deactivateWorker(selectedWorker)">Desactivar</button>
+          @if (selectedWorker.active) {
+            <button type="button" class="deactivate-button" (click)="deactivateWorker(selectedWorker)">Desactivar</button>
+          } @else {
+            <button type="button" class="assign-button" (click)="activateWorker(selectedWorker)">Reactivar</button>
+          }
+          <button type="button" class="delete-worker-button" (click)="deleteWorker(selectedWorker)">
+            Eliminar definitivamente
+          </button>
         </div>
       </section>
     </div>

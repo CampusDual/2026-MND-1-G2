@@ -7,16 +7,25 @@ import { StockComponent } from './main/stock.component';
 import { AdminComponent } from './main/admin.component';
 import { LaundryComponent } from './main/laundry.component';
 import { CabinsComponent } from './main/cabins.component';
+import { MainNavigationComponent } from './layout/main-navigation.component';
+import { housekeepingGuard } from './core/auth.guard';
 
 export const routes: Routes = [
 	{ path: 'login', component: LoginComponent },
-	{ path: 'it-works', component: ItWorksComponent, canActivate: [authGuard, adminGuard] },
-	{ path: 'workers', component: WorkersComponent, canActivate: [authGuard, workerGuard] },
-	{ path: 'admin', component: AdminComponent, canActivate: [authGuard, adminGuard] },
-	{ path: 'admin/cabins', component: CabinsComponent, canActivate: [authGuard, adminGuard] },
 	{ path: 'cliente/:token', component: ItWorksComponent },
-	{ path: 'stock', component: StockComponent, canActivate: [authGuard, workerGuard] },
-	{ path: 'laundry', component: LaundryComponent, canActivate: [authGuard, workerGuard] },
 	{ path: '', pathMatch: 'full', redirectTo: 'login' },
+	{
+		path: '',
+		component: MainNavigationComponent,
+		canActivate: [authGuard],
+		children: [
+			{ path: 'it-works', component: ItWorksComponent, canActivate: [adminGuard] },
+			{ path: 'workers', component: WorkersComponent, canActivate: [workerGuard] },
+			{ path: 'admin', component: AdminComponent, canActivate: [adminGuard] },
+			{ path: 'admin/cabins', component: CabinsComponent, canActivate: [adminGuard] },
+			{ path: 'stock', component: StockComponent, canActivate: [workerGuard] },
+			{ path: 'laundry', component: LaundryComponent, canActivate: [housekeepingGuard] }
+		]
+	},
 	{ path: '**', redirectTo: 'login' }
 ];

@@ -117,6 +117,7 @@ export interface Cabin {
   latestRequestAt: string | null;
   activeStayToken: string | null;
   hasActiveStay: boolean;
+  active: boolean;
 }
 
 export interface CabinStay {
@@ -172,6 +173,14 @@ export class RequestService {
     return this.http.post<Worker>(`/api/workers/${workerId}/deactivate`, {}, { headers: this.headers() });
   }
 
+  activateWorker(workerId: number): Observable<Worker> {
+    return this.http.post<Worker>(`/api/workers/${workerId}/activate`, {}, { headers: this.headers() });
+  }
+
+  deleteWorker(workerId: number): Observable<void> {
+    return this.http.delete<void>(`/api/workers/${workerId}`, { headers: this.headers() });
+  }
+
   getCurrentWorker(): Observable<Worker> {
     return this.http.get<Worker>('/api/workers/me', { headers: this.headers() });
   }
@@ -206,10 +215,20 @@ export class RequestService {
     return this.http.put<Cabin>(`/api/admin/cabins/${cabinId}`, { cabinNumber }, { headers: this.headers() });
   }
 
-  deleteCabin(cabinId: number): Observable<{ deactivated: boolean }> {
-    return this.http.delete<{ deactivated: boolean }>(`/api/admin/cabins/${cabinId}`, {
+  deactivateCabin(cabinId: number): Observable<void> {
+    return this.http.post<void>(`/api/admin/cabins/${cabinId}/deactivate`, {}, {
       headers: this.headers()
     });
+  }
+
+  activateCabin(cabinId: number): Observable<Cabin> {
+    return this.http.post<Cabin>(`/api/admin/cabins/${cabinId}/activate`, {}, {
+      headers: this.headers()
+    });
+  }
+
+  deleteCabin(cabinId: number): Observable<void> {
+    return this.http.delete<void>(`/api/admin/cabins/${cabinId}`, { headers: this.headers() });
   }
 
   startCabinStay(cabinId: number): Observable<CabinStay> {

@@ -27,12 +27,14 @@ export class AdminComponent implements OnInit {
   successMessage = '';
   showWorkerForm = false;
   workerSearchTerm = '';
+  workerStateFilter: 'ACTIVE' | 'INACTIVE' | 'ALL' = 'ACTIVE';
   selectedWorker: Worker | null = null;
   workerName = '';
   workerPassword = '';
   workerDepartment: 'HOUSEKEEPING' | 'MANTENIMIENTO' = 'HOUSEKEEPING';
   isCreatingWorker = false;
   editingWorkerId: number | null = null;
+  editingWorkerActive = true;
   workerEditPassword = '';
 
   constructor(
@@ -56,8 +58,19 @@ export class AdminComponent implements OnInit {
   get filteredWorkers(): Worker[] {
     const search = this.workerSearchTerm.trim().toLocaleLowerCase();
     return this.workers.filter((worker) =>
-      worker.username.toLocaleLowerCase().includes(search)
-      || worker.department.toLocaleLowerCase().includes(search));
+      (this.workerStateFilter === 'ALL'
+        || (this.workerStateFilter === 'ACTIVE' && worker.active)
+        || (this.workerStateFilter === 'INACTIVE' && !worker.active))
+      && (worker.username.toLocaleLowerCase().includes(search)
+        || worker.department.toLocaleLowerCase().includes(search)));
+  }
+
+  get activeWorkers(): Worker[] {
+    return this.workers.filter((worker) => worker.active);
+  }
+
+  get activeWorkerCount(): number {
+    return this.activeWorkers.length;
   }
 
   loadData(): void {
@@ -135,6 +148,7 @@ export class AdminComponent implements OnInit {
     this.showWorkerForm = true;
     this.selectedWorker = null;
     this.editingWorkerId = null;
+    this.editingWorkerActive = true;
     this.workerName = '';
     this.workerPassword = '';
     this.workerDepartment = 'HOUSEKEEPING';
@@ -147,6 +161,7 @@ export class AdminComponent implements OnInit {
     this.workerPassword = '';
     this.workerEditPassword = '';
     this.workerDepartment = worker.department;
+    this.editingWorkerActive = worker.active;
     this.showWorkerForm = true;
   }
 
@@ -164,7 +179,7 @@ export class AdminComponent implements OnInit {
       name: this.workerName.trim(),
       password: this.workerEditPassword || null,
       department: this.workerDepartment,
-      active: true
+      active: this.editingWorkerActive
     }).subscribe({
       next: () => {
         this.isCreatingWorker = false;
@@ -192,6 +207,35 @@ export class AdminComponent implements OnInit {
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se ha podido desactivar al trabajador.');
+      }
+    });
+  }
+
+  activateWorker(worker: Worker): void {
+    this.requestService.activateWorker(worker.workerId).subscribe({
+      next: () => {
+        this.selectedWorker = null;
+        this.successMessage = `${worker.username} reactivado correctamente.`;
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido reactivar al trabajador.');
+      }
+    });
+  }
+
+  deleteWorker(worker: Worker): void {
+    if (!confirm(`Eliminar definitivamente al trabajador ${worker.username}. Esta operación es irreversible. Si tiene tareas o movimientos históricos, el backend rechazará la eliminación y deberás desactivarlo para conservar el historial. ¿Confirmas la eliminación definitiva?`)) {
+      return;
+    }
+    this.requestService.deleteWorker(worker.workerId).subscribe({
+      next: () => {
+        this.selectedWorker = null;
+        this.successMessage = `${worker.username} eliminado definitivamente.`;
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido eliminar definitivamente al trabajador.');
       }
     });
   }

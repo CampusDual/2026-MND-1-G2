@@ -89,6 +89,15 @@
 .worker-modal dt { color: #607986; }
 .worker-modal dd { margin: 0; color: #315568; font-weight: 700; }
 .worker-modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 20px; }
+.admin-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.admin-summary article { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
+.admin-summary strong { color: #164b68; font-size: 1.55rem; }
+.overview-section > summary { display: flex; min-height: 42px; align-items: center; gap: 10px; color: #164b68; cursor: pointer; font-weight: 750; }
+.worker-list-tools { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; }
+.worker-state-filter { display: grid; min-width: 150px; gap: 6px; color: #315568; font-size: .85rem; font-weight: 700; }
+.worker-state-filter select { min-height: 42px; border: 1px solid #d7e6eb; border-radius: 9px; padding: 8px 10px; color: #183746; }
+.delete-worker-button { min-height: 42px; border: 1px solid #efc3c4; border-radius: 10px; padding: 9px 13px; background: #fff0f0; color: #a22e38; font-weight: 750; }
+.deactivate-button { min-height: 42px; border-radius: 10px; }
 @media (max-width: 760px) {
   .admin-header { align-items: flex-start; flex-direction: column; gap: 10px; }
   .admin-header nav { width: 100%; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; }
@@ -98,4 +107,8 @@
   .admin-content .request-section { padding: 16px; }
   .request-grid { grid-template-columns: minmax(0, 1fr); }
   .assignment-controls { grid-template-columns: 1fr; }
+  .admin-summary { gap: 7px; }
+  .admin-summary article { align-items: flex-start; flex-direction: column; gap: 2px; padding: 10px; }
+  .admin-summary strong { font-size: 1.4rem; }
+  .worker-list-tools { align-items: stretch; flex-direction: column; }
 }

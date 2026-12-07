@@ -21,6 +21,7 @@ export class CabinsComponent implements OnInit, OnDestroy {
   selectedCabin: Cabin | null = null;
   searchTerm = '';
   statusFilter: 'ALL' | 'PENDING' | 'CLEAR' = 'ALL';
+  cabinStateFilter: 'ACTIVE' | 'INACTIVE' | 'ALL' = 'ACTIVE';
   isLoading = false;
   isSaving = false;
   errorMessage = '';
@@ -58,7 +59,10 @@ export class CabinsComponent implements OnInit, OnDestroy {
       const matchesStatus = this.statusFilter === 'ALL'
         || (this.statusFilter === 'PENDING' && hasPending)
         || (this.statusFilter === 'CLEAR' && !hasPending);
-      return matchesNumber && matchesStatus;
+      const matchesState = this.cabinStateFilter === 'ALL'
+        || (this.cabinStateFilter === 'ACTIVE' && cabin.active)
+        || (this.cabinStateFilter === 'INACTIVE' && !cabin.active);
+      return matchesNumber && matchesStatus && matchesState;
     });
   }
 
@@ -68,6 +72,10 @@ export class CabinsComponent implements OnInit, OnDestroy {
 
   get cabinsWithoutPending(): number {
     return this.cabins.length - this.cabinsWithPending;
+  }
+
+  get activeCabinCount(): number {
+    return this.cabins.filter((cabin) => cabin.active).length;
   }
 
   get selectedRequests(): AdminRequest[] {
@@ -112,6 +120,9 @@ export class CabinsComponent implements OnInit, OnDestroy {
 
   editCabin(cabin: Cabin, event: Event): void {
     event.stopPropagation();
+    if (!cabin.active) {
+      return;
+    }
     this.editingCabin = cabin;
     this.cabinNumber = cabin.cabinNumber;
     this.showCabinForm = true;
@@ -145,23 +156,50 @@ export class CabinsComponent implements OnInit, OnDestroy {
     });
   }
 
+  deactivateCabin(cabin: Cabin, event: Event): void {
+    event.stopPropagation();
+    if (!confirm(`¿Desactivar el camarote ${cabin.cabinNumber}? Se conservarán sus datos e historial, pero no podrá utilizarse para nuevas estancias.`)) {
+      return;
+    }
+    this.requestService.deactivateCabin(cabin.cabinId).subscribe({
+      next: () => {
+        this.successMessage = `Camarote ${cabin.cabinNumber} desactivado; su historial se conserva.`;
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido desactivar el camarote.');
+      }
+    });
+  }
+
+  activateCabin(cabin: Cabin, event: Event): void {
+    event.stopPropagation();
+    this.requestService.activateCabin(cabin.cabinId).subscribe({
+      next: () => {
+        this.successMessage = `Camarote ${cabin.cabinNumber} reactivado.`;
+        this.loadData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido reactivar el camarote.');
+      }
+    });
+  }
+
   deleteCabin(cabin: Cabin, event: Event): void {
     event.stopPropagation();
-    if (!confirm(`¿Eliminar el camarote ${cabin.cabinNumber}? Si tiene historial, se desactivará para conservarlo.`)) {
+    if (!confirm(`Eliminar definitivamente el camarote ${cabin.cabinNumber}. Esta operación es irreversible. Si tiene estancias o solicitudes históricas, el backend rechazará la eliminación y deberás desactivarlo para conservar los datos. ¿Confirmas la eliminación definitiva?`)) {
       return;
     }
     this.requestService.deleteCabin(cabin.cabinId).subscribe({
-      next: (result) => {
-        this.successMessage = result.deactivated
-          ? 'Camarote desactivado; su historial se conserva.'
-          : 'Camarote eliminado.';
+      next: () => {
+        this.successMessage = `Camarote ${cabin.cabinNumber} eliminado definitivamente.`;
         if (this.selectedCabin?.cabinId === cabin.cabinId) {
           this.closeDrawer();
         }
         this.loadData();
       },
       error: (error: HttpErrorResponse) => {
-        this.errorMessage = this.readError(error, 'No se ha podido eliminar el camarote.');
+        this.errorMessage = this.readError(error, 'No se ha podido eliminar definitivamente el camarote.');
       }
     });
   }

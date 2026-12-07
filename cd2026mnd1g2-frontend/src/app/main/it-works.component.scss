@@ -77,8 +77,8 @@
 }
 
 .customer-page button {
-  min-height: 42px;
-  margin: 5px 5px 5px 0;
+  min-height: 48px;
+  margin: 6px 6px 6px 0;
   border: 1px solid transparent;
   border-radius: 10px;
   padding: .7rem 1rem;
@@ -91,6 +91,11 @@
 .customer-page button:hover:not(:disabled) {
   transform: translateY(-1px);
   background: var(--ocean-marine);
+  color: #fff;
+}
+
+.customer-page button:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .customer-page .hero button {
@@ -115,6 +120,7 @@
 .customer-page .option:hover {
   border-color: var(--ocean-turquoise);
   background: var(--ocean-info-bg);
+  color: var(--ocean-marine);
 }
 
 .customer-page .option span {
@@ -122,6 +128,15 @@
   color: var(--ocean-muted);
   font-size: .9rem;
   line-height: 1.5;
+}
+
+.customer-page .option:hover span {
+  color: #425f6d;
+}
+
+.customer-page :is(button, select, input, textarea):focus-visible {
+  outline: 3px solid rgba(67, 184, 197, .72);
+  outline-offset: 2px;
 }
 
 .customer-page .back,
@@ -244,7 +259,7 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  margin: 0 0 20px;
+  margin: 0;
   padding: 13px 15px;
   border: 1px solid #c8e3f5;
   border-radius: 12px;
@@ -268,41 +283,6 @@
   margin: 0;
   font-size: .9rem;
   line-height: 1.5;
-}
-
-.home-button {
-  display: inline-flex;
-  min-height: 48px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border: 0;
-  border-radius: 11px;
-  padding: 11px 20px;
-  background: #102d4f;
-  box-shadow: 0 8px 18px rgba(16, 45, 79, .18);
-  color: white;
-  font-weight: 750;
-}
-
-.home-button:hover {
-  transform: translateY(-1px);
-  background: var(--ocean-blue);
-}
-
-.home-button svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
-
-.home-button:focus-visible {
-  outline: 3px solid rgba(67, 184, 197, .72);
-  outline-offset: 3px;
 }
 
 @media (max-width: 560px) {

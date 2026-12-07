@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface CabinStayRepository extends JpaRepository<CabinStayEntity, Long> {
@@ -20,6 +21,8 @@ public interface CabinStayRepository extends JpaRepository<CabinStayEntity, Long
             WHERE stay.cabin.cabinId = :cabinId AND stay.endedAt IS NULL
             """)
     Optional<CabinStayEntity> findActiveByCabinIdForUpdate(@Param("cabinId") Long cabinId);
+
+    List<CabinStayEntity> findAllByCabinCabinIdAndEndedAtIsNull(Long cabinId);
 
     Optional<CabinStayEntity> findFirstByCabinCabinIdAndEndedAtIsNullOrderByStartedAtDesc(Long cabinId);
 

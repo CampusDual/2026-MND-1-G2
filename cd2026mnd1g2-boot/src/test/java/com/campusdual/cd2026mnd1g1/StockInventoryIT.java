@@ -69,9 +69,12 @@ class StockInventoryIT {
     private MockMvc mockMvc;
 
     @Test
-    void workerCanReadStockButCannotManageInventory() throws Exception {
+    void housekeepingCanManageLaundryButWorkersCannotEditGeneralStock() throws Exception {
         StockProductDto product = createProduct("CONSUMABLE", 10, 2);
+        StockProductDto reusable = createProduct("REUSABLE", 10, 2);
         String workerAuth = workerAuthorization();
+        stockService.createMovement(reusable.productId(),
+                movement("TO_LAUNDRY", 1, null, null, null), "admin");
 
         mockMvc.perform(get("/api/stock")
                         .header(HttpHeaders.AUTHORIZATION, workerAuth))
@@ -97,9 +100,17 @@ class StockInventoryIT {
                         .header(HttpHeaders.AUTHORIZATION, workerAuth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"productId":1,"fromState":"PENDING","toState":"WASHING",
-                                 "quantity":1,"idempotencyKey":"unauthorized-laundry","reason":null}
-                                """))
+                                {"productId":%d,"fromState":"PENDING","toState":"WASHING",
+                                 "quantity":1,"idempotencyKey":"housekeeping-laundry","reason":null}
+                                """.formatted(reusable.productId())))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/stock/laundry/move")
+                        .header(HttpHeaders.AUTHORIZATION, maintenanceAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"productId":%d,"fromState":"WASHING","toState":"CLEAN",
+                                 "quantity":1,"idempotencyKey":"maintenance-laundry","reason":null}
+                                """.formatted(reusable.productId())))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/stock/" + product.productId() + "/movements")
                         .header(HttpHeaders.AUTHORIZATION, workerAuth)
@@ -113,15 +124,23 @@ class StockInventoryIT {
 
     @Test
     void updatingSubcategoryPersistsWithoutChangingStockOrMovementHistory() throws Exception {
-        var availableSubcategories = subcategoryRepository.findAll().stream()
+        var serviceSubcategories = subcategoryRepository.findAll().stream()
                 .filter(row -> "SERVICE".equals(row.getCategory().getType()))
-                .filter(row -> stockRepository.findBySubcategorySubcategoryId(row.getSubcategoryId()).isEmpty())
+                .filter(row -> Boolean.TRUE.equals(row.getActive()))
                 .limit(2)
                 .toList();
-        assertThat(availableSubcategories).hasSize(2);
-        var initialSubcategory = availableSubcategories.get(0);
-        var updatedSubcategory = availableSubcategories.get(1);
+        assertThat(serviceSubcategories).hasSize(2);
+        var initialSubcategory = serviceSubcategories.get(0);
+        var updatedSubcategory = serviceSubcategories.get(1);
         String creationKey = UUID.randomUUID().toString();
+        stockService.createProduct(new StockCreateRequestDto(
+                "Existing subcategory product " + creationKey,
+                "CONSUMABLE",
+                0,
+                0,
+                "Product sharing the target subcategory",
+                updatedSubcategory.getSubcategoryId(),
+                UUID.randomUUID().toString()), "admin");
         StockProductDto created = stockService.createProduct(new StockCreateRequestDto(
                 "Subcategory edit product " + creationKey,
                 "CONSUMABLE",
@@ -373,6 +392,11 @@ class StockInventoryIT {
     private String workerAuthorization() {
         return "Basic " + Base64.getEncoder().encodeToString(
                 "Laura Méndez:worker1234".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String maintenanceAuthorization() {
+        return "Basic " + Base64.getEncoder().encodeToString(
+                "Daniel Rodríguez:worker1234".getBytes(StandardCharsets.UTF_8));
     }
 
     private String adminAuthorization() {

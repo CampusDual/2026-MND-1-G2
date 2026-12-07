@@ -1,18 +1,4 @@
 <main class="stock-page">
-  <header class="stock-header">
-    <div>
-      <span class="ship-name">CRUCERO</span>
-      <strong>TRABAJADORES</strong>
-    </div>
-    <nav>
-      <button type="button" class="header-link" (click)="backToWorkers()">Trabajadores</button>
-      @if (isAdmin) {
-        <button type="button" class="header-link" (click)="goToAdmin()">Administrador</button>
-      }
-      <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
-    </nav>
-  </header>
-
   <section class="stock-content">
     <div class="page-heading">
       <div>

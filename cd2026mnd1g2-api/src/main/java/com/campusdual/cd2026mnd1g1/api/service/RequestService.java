@@ -34,6 +34,10 @@ public interface RequestService {
 
     WorkerDto deactivateWorker(Long workerId);
 
+    WorkerDto activateWorker(Long workerId);
+
+    void deleteWorker(Long workerId);
+
     WorkerDto findCurrentWorker(String username);
 
     List<WorkerRequestDto> findAssignedByDepartment(String department, Long workerId);

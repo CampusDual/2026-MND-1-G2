@@ -1,6 +1,8 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
+import { map } from 'rxjs';
 import { AuthService } from './auth.service';
+import { RequestService } from './request.service';
 
 /**
  * Guard mínimo para impedir acceso directo sin autenticación.
@@ -37,4 +39,23 @@ export const workerGuard: CanActivateFn = () => {
   }
 
   return router.createUrlTree(['/login']);
+};
+
+export const housekeepingGuard: CanActivateFn = () => {
+  const authService: AuthService = inject(AuthService);
+  const requestService: RequestService = inject(RequestService);
+  const router: Router = inject(Router);
+
+  if (authService.hasRole('ROLE_ADMIN')) {
+    return true;
+  }
+  if (!authService.isAuthenticated() || !authService.hasRole('ROLE_WORKER')) {
+    return router.createUrlTree(['/login']);
+  }
+
+  return requestService.getCurrentWorker().pipe(
+    map((worker) => worker.department === 'HOUSEKEEPING'
+      ? true
+      : router.createUrlTree(['/workers']))
+  );
 };

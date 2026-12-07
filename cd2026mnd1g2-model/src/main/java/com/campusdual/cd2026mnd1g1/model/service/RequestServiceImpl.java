@@ -29,6 +29,7 @@ public class RequestServiceImpl implements RequestService {
     private final RequestSubcategoryRepository subcategoryRepository;
     private final ServiceRequestRepository requestRepository;
     private final WorkerRepository workerRepository;
+    private final StockMovementRepository stockMovementRepository;
     private final StockService stockService;
     private final StockRepository stockRepository;
     private final UserRepository userRepository;
@@ -38,7 +39,8 @@ public class RequestServiceImpl implements RequestService {
     public RequestServiceImpl(CabinRepository cabinRepository, CabinStayRepository cabinStayRepository,
                               RequestCategoryRepository categoryRepository,
                               RequestSubcategoryRepository subcategoryRepository, ServiceRequestRepository requestRepository,
-                              WorkerRepository workerRepository, StockService stockService, StockRepository stockRepository,
+                              WorkerRepository workerRepository, StockMovementRepository stockMovementRepository,
+                              StockService stockService, StockRepository stockRepository,
                               UserRepository userRepository, RoleRepository roleRepository, PasswordEncoder passwordEncoder) {
         this.cabinRepository = cabinRepository;
         this.cabinStayRepository = cabinStayRepository;
@@ -46,6 +48,7 @@ public class RequestServiceImpl implements RequestService {
         this.subcategoryRepository = subcategoryRepository;
         this.requestRepository = requestRepository;
         this.workerRepository = workerRepository;
+        this.stockMovementRepository = stockMovementRepository;
         this.stockService = stockService;
         this.stockRepository = stockRepository;
         this.userRepository = userRepository;
@@ -93,6 +96,9 @@ public class RequestServiceImpl implements RequestService {
                 .orElseThrow(() -> new IllegalArgumentException("La categoría no existe"));
         RequestSubcategoryEntity subcategory = subcategoryRepository.findById(request.subcategoryId())
                 .orElseThrow(() -> new IllegalArgumentException("La subcategoría no existe"));
+        if (!Boolean.TRUE.equals(category.getActive()) || !Boolean.TRUE.equals(subcategory.getActive())) {
+            throw new RequestConflictException("La categoría o subcategoría ya no está disponible");
+        }
         if (!Objects.equals(subcategory.getCategory().getCategoryId(), category.getCategoryId())) {
             throw new IllegalArgumentException("La subcategoría no pertenece a la categoría");
         }
@@ -133,7 +139,6 @@ public class RequestServiceImpl implements RequestService {
     @Transactional(readOnly = true)
     public List<WorkerDto> findWorkers() {
         return workerRepository.findAll().stream()
-                .filter(worker -> Boolean.TRUE.equals(worker.getUser().getEnabled()))
                 .filter(worker -> worker.getUser().getRoles().stream()
                         .anyMatch(role -> "ROLE_WORKER".equals(role.getName())))
                 .sorted(Comparator.comparing(worker -> worker.getUser().getUsername()))
@@ -228,6 +233,30 @@ public class RequestServiceImpl implements RequestService {
     }
 
     @Override
+    public WorkerDto activateWorker(Long workerId) {
+        WorkerEntity worker = workerRepository.findById(workerId)
+                .orElseThrow(() -> new WorkerNotFoundException(workerId == null ? "" : workerId.toString()));
+        worker.getUser().setEnabled(true);
+        userRepository.save(worker.getUser());
+        return new WorkerDto(worker.getWorkerId(), worker.getUser().getUsername(),
+                normalizeDepartment(worker.getDepartment()), true);
+    }
+
+    @Override
+    public void deleteWorker(Long workerId) {
+        WorkerEntity worker = workerRepository.findById(workerId)
+                .orElseThrow(() -> new WorkerNotFoundException(workerId == null ? "" : workerId.toString()));
+        if (requestRepository.existsByWorkerWorkerId(workerId)
+                || stockMovementRepository.existsByWorkerWorkerId(workerId)) {
+            throw new RequestConflictException(
+                    "No se puede eliminar definitivamente al trabajador porque tiene tareas o movimientos históricos. Desactívalo para conservar su historial.");
+        }
+        UserEntity user = worker.getUser();
+        workerRepository.delete(worker);
+        userRepository.delete(user);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<WorkerRequestDto> findAssignedByDepartment(String department, Long workerId) {
         validateDepartment(department);
@@ -272,6 +301,9 @@ public class RequestServiceImpl implements RequestService {
             throw new IllegalArgumentException("El identificador de la solicitud no es válido");
         }
         WorkerEntity worker = findWorker(workerId);
+        if (!Boolean.TRUE.equals(worker.getUser().getEnabled())) {
+            throw new RequestConflictException("No se pueden asignar tareas a un trabajador desactivado");
+        }
         ServiceRequestEntity request = requestRepository.findByIdForUpdate(requestId)
                 .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
         String requestDepartment = getDepartment(request);

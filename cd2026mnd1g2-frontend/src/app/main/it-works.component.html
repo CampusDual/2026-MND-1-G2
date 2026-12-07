@@ -12,26 +12,12 @@
         </svg>
         <p>Si crees que se trata de un error, contacta con recepción o con el personal del crucero</p>
       </aside>
-      <button type="button" class="home-button" (click)="goToLogin()">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 16.5h18l-2.2-4.2a2 2 0 0 0-1.8-1.1h-2.1l-1.2-3.1a2 2 0 0 0-1.9-1.3H8.5a2 2 0 0 0-1.8 1.1L3 14.5v2Zm0 0 2 2h13l3-2M7.5 11.2h4.8"></path>
-        </svg>
-        Volver al inicio
-      </button>
     </article>
   </main>
 } @else {
 <main class="customer-page">
   <header>
     <span>{{ cabinNumber ? 'Mi camarote · ' + cabinNumber : 'Acceso de cliente' }}</span>
-    @if (!isPublicAccess) {
-    <div>
-      <button type="button" class="link-button" (click)="goToAdmin()">Administrador</button>
-      <button type="button" class="link-button" (click)="goToWorkers()">Trabajadores</button>
-      <button type="button" class="link-button" (click)="goToStock()">Stock</button>
-      <button type="button" class="link-button" (click)="logout()">Cerrar sesión</button>
-    </div>
-    }
   </header>
   @if (errorMessage) { <p class="error-message">{{ errorMessage }}</p> }
 

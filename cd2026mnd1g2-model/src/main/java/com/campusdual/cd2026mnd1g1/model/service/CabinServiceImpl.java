@@ -43,9 +43,11 @@ public class CabinServiceImpl implements CabinService {
     }
 
     @Override
-    public List<CabinDto> findActiveCabins() {
-        List<CabinEntity> cabins = cabinRepository.findAllByActiveTrueOrderByCabinNumberAsc();
-        List<ServiceRequestEntity> requests = requestRepository.findAllByCabinActiveTrueOrderByCreatedAtDesc();
+    public List<CabinDto> findCabins() {
+        List<CabinEntity> cabins = cabinRepository.findAll().stream()
+                .sorted((first, second) -> first.getCabinNumber().compareTo(second.getCabinNumber()))
+                .toList();
+        List<ServiceRequestEntity> requests = requestRepository.findAll();
         List<CabinDto> result = new ArrayList<>(cabins.size());
         for (CabinEntity cabin : cabins) {
             CabinStayEntity activeStay = cabinStayRepository
@@ -74,7 +76,8 @@ public class CabinServiceImpl implements CabinService {
                     pendingCount,
                     latestRequestAt,
                     activeStay == null ? null : activeStay.getAccessToken(),
-                    activeStay != null));
+                    activeStay != null,
+                    cabin.getActive()));
         }
         return result;
     }
@@ -103,15 +106,37 @@ public class CabinServiceImpl implements CabinService {
     }
 
     @Override
-    public boolean deleteCabin(Long cabinId) {
+    public void deactivateCabin(Long cabinId) {
         CabinEntity cabin = findActiveCabinForUpdate(cabinId);
+        cabin.setActive(false);
+        LocalDateTime endedAt = LocalDateTime.now();
+        cabinStayRepository.findAllByCabinCabinIdAndEndedAtIsNull(cabinId)
+                .forEach(stay -> stay.setEndedAt(endedAt));
+    }
+
+    @Override
+    public CabinDto activateCabin(Long cabinId) {
+        validateCabinId(cabinId);
+        CabinEntity cabin = cabinRepository.findByIdForUpdate(cabinId)
+                .orElseThrow(() -> new CabinNotFoundException(cabinId));
+        if (Boolean.TRUE.equals(cabin.getActive())) {
+            return mapCabin(cabin);
+        }
+        cabin.setActive(true);
+        return mapCabin(cabin);
+    }
+
+    @Override
+    public void deleteCabin(Long cabinId) {
+        validateCabinId(cabinId);
+        CabinEntity cabin = cabinRepository.findByIdForUpdate(cabinId)
+                .orElseThrow(() -> new CabinNotFoundException(cabinId));
         if (requestRepository.existsByCabinCabinId(cabinId)
                 || cabinStayRepository.existsByCabinCabinId(cabinId)) {
-            cabin.setActive(false);
-            return true;
+            throw new RequestConflictException(
+                    "No se puede eliminar definitivamente el camarote porque conserva estancias o solicitudes históricas. Desactívalo para conservar sus datos.");
         }
         cabinRepository.delete(cabin);
-        return false;
     }
 
     @Override
@@ -145,12 +170,19 @@ public class CabinServiceImpl implements CabinService {
     }
 
     private CabinEntity findActiveCabinForUpdate(Long cabinId) {
+        validateCabinId(cabinId);
+        CabinEntity cabin = cabinRepository.findByIdForUpdate(cabinId)
+                .orElseThrow(() -> new CabinNotFoundException(cabinId));
+        if (!Boolean.TRUE.equals(cabin.getActive())) {
+            throw new RequestConflictException("El camarote está desactivado y no admite nuevas operaciones");
+        }
+        return cabin;
+    }
+
+    private void validateCabinId(Long cabinId) {
         if (cabinId == null || cabinId < 0) {
             throw new IllegalArgumentException("El identificador del camarote no es válido");
         }
-        return cabinRepository.findByIdForUpdate(cabinId)
-                .filter(cabin -> Boolean.TRUE.equals(cabin.getActive()))
-                .orElseThrow(() -> new CabinNotFoundException(cabinId));
     }
 
     private CabinStayEntity findActiveStay(String accessToken) {
@@ -187,6 +219,7 @@ public class CabinServiceImpl implements CabinService {
                 cabinStayRepository.findFirstByCabinCabinIdAndEndedAtIsNullOrderByStartedAtDesc(cabin.getCabinId())
                         .map(CabinStayEntity::getAccessToken)
                         .orElse(null),
-                cabinStayRepository.existsByCabinCabinIdAndEndedAtIsNull(cabin.getCabinId()));
+                cabinStayRepository.existsByCabinCabinIdAndEndedAtIsNull(cabin.getCabinId()),
+                cabin.getActive());
     }
 }

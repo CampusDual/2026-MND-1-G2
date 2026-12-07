@@ -24,7 +24,7 @@ public class CabinController {
     @GetMapping("/admin/cabins")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<CabinDto>> findCabins() {
-        return ResponseEntity.ok(cabinService.findActiveCabins());
+        return ResponseEntity.ok(cabinService.findCabins());
     }
 
     @PostMapping("/admin/cabins")
@@ -40,10 +40,27 @@ public class CabinController {
         return ResponseEntity.ok(cabinService.updateCabin(cabinId, request));
     }
 
+    /** Elimina el camarote únicamente si no tiene historial asociado. */
     @DeleteMapping("/admin/cabins/{cabinId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<CabinDeleteDto> deleteCabin(@PathVariable Long cabinId) {
-        return ResponseEntity.ok(new CabinDeleteDto(cabinService.deleteCabin(cabinId)));
+    public ResponseEntity<Void> deleteCabin(@PathVariable Long cabinId) {
+        cabinService.deleteCabin(cabinId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Desactiva el camarote conservando estancias y solicitudes históricas. */
+    @PostMapping("/admin/cabins/{cabinId}/deactivate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deactivateCabin(@PathVariable Long cabinId) {
+        cabinService.deactivateCabin(cabinId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Reactiva un camarote previamente desactivado. */
+    @PostMapping("/admin/cabins/{cabinId}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<CabinDto> activateCabin(@PathVariable Long cabinId) {
+        return ResponseEntity.ok(cabinService.activateCabin(cabinId));
     }
 
     @PostMapping("/admin/cabins/{cabinId}/stays")

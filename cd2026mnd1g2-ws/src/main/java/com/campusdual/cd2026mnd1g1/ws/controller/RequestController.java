@@ -75,10 +75,26 @@ public class RequestController {
         return ResponseEntity.ok(requestService.updateWorker(workerId, worker));
     }
 
+    /** Desactiva el acceso de un trabajador sin borrar su historial. */
     @PostMapping("/workers/{workerId}/deactivate")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<WorkerDto> deactivateWorker(@PathVariable Long workerId) {
         return ResponseEntity.ok(requestService.deactivateWorker(workerId));
+    }
+
+    /** Reactiva el acceso de un trabajador desactivado. */
+    @PostMapping("/workers/{workerId}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<WorkerDto> activateWorker(@PathVariable Long workerId) {
+        return ResponseEntity.ok(requestService.activateWorker(workerId));
+    }
+
+    /** Elimina un trabajador y su usuario cuando no hay historial asociado. */
+    @DeleteMapping("/workers/{workerId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteWorker(@PathVariable Long workerId) {
+        requestService.deleteWorker(workerId);
+        return ResponseEntity.noContent().build();
     }
 
     /** Devuelve exclusivamente el perfil de trabajador asociado a la sesión autenticada. */

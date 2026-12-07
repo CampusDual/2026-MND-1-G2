@@ -11,6 +11,7 @@ public class CabinEntity {
     private Integer cabinNumber;
     @Column(nullable = false)
     private Boolean active = true;
+
     public Long getCabinId() { return cabinId; }
     public Integer getCabinNumber() { return cabinNumber; }
     public void setCabinNumber(Integer cabinNumber) { this.cabinNumber = cabinNumber; }

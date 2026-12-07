@@ -17,6 +17,8 @@ public interface ServiceRequestRepository extends JpaRepository<ServiceRequestEn
 
     boolean existsByCabinCabinId(Long cabinId);
 
+    boolean existsByWorkerWorkerId(Long workerId);
+
     List<ServiceRequestEntity> findAllByCabinActiveTrueOrderByCreatedAtDesc();
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

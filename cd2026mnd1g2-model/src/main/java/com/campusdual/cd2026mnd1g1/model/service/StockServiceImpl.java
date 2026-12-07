@@ -399,12 +399,17 @@ public class StockServiceImpl implements StockService {
             return;
         }
         validateActor(actorUsername);
-        StockEntity product = stockRepository.findBySubcategorySubcategoryIdForUpdate(subcategoryId)
-                .orElse(null);
-        if (product == null || !CONSUMABLE.equals(product.getStockType())) {
+        List<StockEntity> eligibleProducts = stockRepository
+                .findAllBySubcategorySubcategoryIdForUpdate(subcategoryId).stream()
+                .filter(product -> Boolean.TRUE.equals(product.getActive()))
+                .filter(product -> CONSUMABLE.equals(product.getStockType()))
+                .toList();
+        if (eligibleProducts.isEmpty()) {
             return;
         }
-        long explicitlyProcessed = findTaskFulfillmentQuantity(serviceRequestId, product.getProductId());
+        long explicitlyProcessed = eligibleProducts.stream()
+                .mapToLong(product -> findTaskFulfillmentQuantity(serviceRequestId, product.getProductId()))
+                .sum();
         if (explicitlyProcessed > 0) {
             if (explicitlyProcessed != quantity) {
                 throw new RequestConflictException(
@@ -412,6 +417,11 @@ public class StockServiceImpl implements StockService {
             }
             return;
         }
+        if (eligibleProducts.size() > 1) {
+            throw new RequestConflictException(
+                    "Hay varios productos consumibles asociados a esta subcategoría; registra el movimiento del producto correspondiente antes de finalizar la solicitud");
+        }
+        StockEntity product = eligibleProducts.getFirst();
         int available = product.getUds();
         if (available < quantity) {
             throw new StockInsufficientException(product.getName(), available, quantity);

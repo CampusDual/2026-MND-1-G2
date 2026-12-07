@@ -9,13 +9,17 @@ import java.util.List;
 
 public interface CabinService {
 
-    List<CabinDto> findActiveCabins();
+    List<CabinDto> findCabins();
 
     CabinDto createCabin(CabinUpsertDto request);
 
     CabinDto updateCabin(Long cabinId, CabinUpsertDto request);
 
-    boolean deleteCabin(Long cabinId);
+    void deactivateCabin(Long cabinId);
+
+    CabinDto activateCabin(Long cabinId);
+
+    void deleteCabin(Long cabinId);
 
     CabinStayDto startStay(Long cabinId);
 
