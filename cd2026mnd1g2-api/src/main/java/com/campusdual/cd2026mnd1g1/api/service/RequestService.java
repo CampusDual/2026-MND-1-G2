@@ -12,6 +12,7 @@ import com.campusdual.cd2026mnd1g1.api.dto.WorkerUpdateDto;
 import com.campusdual.cd2026mnd1g1.api.dto.TaskResolutionDto;
 import com.campusdual.cd2026mnd1g1.api.dto.TaskAttemptDto;
 
+import java.time.LocalDate;
 import java.util.List;
 
 public interface RequestService {
@@ -49,6 +50,42 @@ public interface RequestService {
     List<WorkerRequestDto> findResolvedByDepartmentForUser(String department, String username);
 
     List<AdminRequestDto> findAllForAdmin();
+
+    /**
+     * Busca las solicitudes administrativas aplicando todos los filtros opcionales.
+     *
+     * @param startDate fecha inicial inclusiva
+     * @param endDate fecha final inclusiva
+     * @param cabinNumber número de camarote
+     * @param categoryId identificador de categoría
+     * @param subcategoryId identificador de subcategoría
+     * @return solicitudes que cumplen los filtros
+     */
+    List<AdminRequestDto> findAllForAdmin(
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer cabinNumber,
+            Long categoryId,
+            Long subcategoryId);
+
+    /**
+     * Busca las solicitudes administrativas aplicando filtros opcionales y de asignación.
+     *
+     * @param startDate fecha inicial inclusiva
+     * @param endDate fecha final inclusiva
+     * @param cabinNumber número de camarote
+     * @param categoryId identificador de categoría
+     * @param subcategoryId identificador de subcategoría
+     * @param assigned true para asignadas, false para pendientes y null para todas
+     * @return solicitudes que cumplen los filtros
+     */
+    List<AdminRequestDto> findAllForAdmin(
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer cabinNumber,
+            Long categoryId,
+            Long subcategoryId,
+            Boolean assigned);
 
     AdminRequestDto assign(Long requestId, Long workerId);
 

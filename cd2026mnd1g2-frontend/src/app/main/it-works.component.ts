@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, interval } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { RequestCategory, RequestService, RequestSubcategory, ServiceRequest } from '../core/request.service';
+import { ScrollResetService } from '../core/scroll-reset.service';
 
 /**
  * Pantalla del pasajero para crear y consultar peticiones de su camarote.
@@ -39,7 +40,8 @@ export class ItWorksComponent implements OnInit, OnDestroy {
     private readonly authService: AuthService,
     private readonly router: Router,
     private readonly requestService: RequestService,
-    private readonly route: ActivatedRoute
+    private readonly route: ActivatedRoute,
+    private readonly scrollResetService: ScrollResetService
   ) {}
 
   ngOnInit(): void {
@@ -48,11 +50,11 @@ export class ItWorksComponent implements OnInit, OnDestroy {
       return;
     }
     this.isPublicAccess = true;
-    this.screen = 'loading';
+    this.setScreen('loading');
     this.requestService.getPublicCabin(this.accessToken).subscribe({
       next: (cabin) => {
         this.cabinNumber = cabin.cabinNumber;
-        this.screen = 'home';
+        this.setScreen('home');
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'El enlace del camarote no es válido o está desactivado.');
@@ -73,7 +75,7 @@ export class ItWorksComponent implements OnInit, OnDestroy {
 
   start(type: 'INCIDENT' | 'SERVICE'): void {
     this.requestType = type;
-    this.screen = 'categories';
+    this.setScreen('categories');
     this.errorMessage = '';
     const categoriesRequest = this.isPublicAccess && this.accessToken
       ? this.requestService.getPublicCategories(this.accessToken, type)
@@ -87,13 +89,13 @@ export class ItWorksComponent implements OnInit, OnDestroy {
   selectCategory(category: RequestCategory): void {
     this.selectedCategory = category;
     this.subcategories = category.subcategories;
-    this.screen = 'subcategories';
+    this.setScreen('subcategories');
   }
 
   selectSubcategory(subcategory: RequestSubcategory): void {
     this.selectedSubcategory = subcategory;
     if (this.requestType === 'SERVICE') {
-      this.screen = 'details';
+      this.setScreen('details');
       return;
     }
     this.sendRequest();
@@ -114,7 +116,7 @@ export class ItWorksComponent implements OnInit, OnDestroy {
       ? this.requestService.createPublicRequest(this.accessToken, request)
       : this.requestService.create(request);
     createRequest.subscribe({
-      next: () => { this.screen = 'confirmation'; this.isLoading = false; },
+      next: () => { this.setScreen('confirmation'); this.isLoading = false; },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se ha podido enviar la petición.');
         this.isLoading = false;
@@ -127,7 +129,7 @@ export class ItWorksComponent implements OnInit, OnDestroy {
   }
 
   showRequests(): void {
-    this.screen = 'requests';
+    this.setScreen('requests');
     const requestsRequest = this.isPublicAccess && this.accessToken
       ? this.requestService.getPublicRequests(this.accessToken)
       : this.requestService.getRequests();
@@ -141,7 +143,7 @@ export class ItWorksComponent implements OnInit, OnDestroy {
 
   showRequest(request: ServiceRequest): void {
     this.selectedRequest = request;
-    this.screen = 'request-detail';
+    this.setScreen('request-detail');
     const detailRequest = this.isPublicAccess && this.accessToken
       ? this.requestService.getPublicRequest(this.accessToken, request.serviceRequestId)
       : this.requestService.getRequest(request.serviceRequestId);
@@ -178,7 +180,7 @@ export class ItWorksComponent implements OnInit, OnDestroy {
   }
 
   home(): void {
-    this.screen = 'home';
+    this.setScreen('home');
     this.errorMessage = '';
     this.selectedCategory = null;
     this.selectedSubcategory = null;
@@ -236,12 +238,20 @@ export class ItWorksComponent implements OnInit, OnDestroy {
           this.selectedRequest = requests.find((request) =>
             request.serviceRequestId === this.selectedRequest?.serviceRequestId) ?? null;
           if (!this.selectedRequest && this.screen === 'request-detail') {
-            this.screen = 'requests';
+            this.setScreen('requests');
           }
         }
       },
       error: (error: HttpErrorResponse) => this.errorMessage = this.readError(error, 'No se han podido actualizar tus solicitudes.')
     });
+  }
+
+  private setScreen(screen: typeof this.screen): void {
+    if (this.screen === screen) {
+      return;
+    }
+    this.screen = screen;
+    this.scrollResetService.resetAfterRender();
   }
 
   private readError(error: HttpErrorResponse, fallback: string): string {

@@ -3,9 +3,25 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { AdminRequest, RequestService, Worker } from '../core/request.service';
+import {
+  AdminRequest,
+  AdminRequestFilters,
+  Cabin,
+  RequestCategory,
+  RequestService,
+  RequestSubcategory,
+  Worker
+} from '../core/request.service';
+
+interface AdminTaskFilterState {
+  startDate: string;
+  endDate: string;
+  cabinNumber: number | null;
+  categoryId: number | null;
+  subcategoryId: number | null;
+}
 
 /**
  * Panel para asignar solicitudes existentes y revisar su estado.
@@ -18,16 +34,24 @@ import { AdminRequest, RequestService, Worker } from '../core/request.service';
   styleUrl: './admin.component.scss'
 })
 export class AdminComponent implements OnInit {
-  requests: AdminRequest[] = [];
+  unassignedRequests: AdminRequest[] = [];
+  assignedRequests: AdminRequest[] = [];
   workers: Worker[] = [];
+  categories: RequestCategory[] = [];
+  cabinNumbers: number[] = [];
   workerSelections: Record<number, number | null> = {};
   savingRequests: Record<number, boolean> = {};
   isLoading = false;
   errorMessage = '';
   successMessage = '';
+  workerPage = 1;
+  readonly workerPageSize = 6;
   showWorkerForm = false;
   workerSearchTerm = '';
   workerStateFilter: 'ACTIVE' | 'INACTIVE' | 'ALL' = 'ACTIVE';
+  pendingTaskFilters: AdminTaskFilterState = this.createEmptyTaskFilters();
+  assignedTaskFilters: AdminTaskFilterState = this.createEmptyTaskFilters();
+  filterOptionsError = '';
   selectedWorker: Worker | null = null;
   workerName = '';
   workerPassword = '';
@@ -45,14 +69,7 @@ export class AdminComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadData();
-  }
-
-  get unassignedRequests(): AdminRequest[] {
-    return this.requests.filter((request) => request.workerId === null);
-  }
-
-  get assignedRequests(): AdminRequest[] {
-    return this.requests.filter((request) => request.workerId !== null);
+    this.loadFilterOptions();
   }
 
   get filteredWorkers(): Worker[] {
@@ -73,17 +90,38 @@ export class AdminComponent implements OnInit {
     return this.activeWorkers.length;
   }
 
-  loadData(): void {
+  get taskSubcategories(): RequestSubcategory[] {
+    return this.categories.find((category) => category.categoryId === this.pendingTaskFilters.categoryId)
+      ?.subcategories ?? [];
+  }
+
+  get assignedTaskSubcategories(): RequestSubcategory[] {
+    return this.categories.find((category) => category.categoryId === this.assignedTaskFilters.categoryId)
+      ?.subcategories ?? [];
+  }
+
+  get paginatedWorkers(): Worker[] {
+    const start = (this.workerPage - 1) * this.workerPageSize;
+    return this.filteredWorkers.slice(start, start + this.workerPageSize);
+  }
+
+  get workerPageCount(): number {
+    return Math.max(1, Math.ceil(this.filteredWorkers.length / this.workerPageSize));
+  }
+
+  loadData(reloadWorkers: boolean = true): void {
     this.isLoading = true;
     this.errorMessage = '';
     forkJoin({
-      requests: this.requestService.getAdminRequests(),
-      workers: this.requestService.getWorkers()
+      pendingRequests: this.requestService.getAdminRequests(this.getTaskFilters(this.pendingTaskFilters, false)),
+      assignedRequests: this.requestService.getAdminRequests(this.getTaskFilters(this.assignedTaskFilters, true)),
+      workers: reloadWorkers ? this.requestService.getWorkers() : of(this.workers)
     }).subscribe({
       next: (data) => {
-        this.requests = data.requests;
+        this.unassignedRequests = data.pendingRequests;
+        this.assignedRequests = data.assignedRequests;
         this.workers = data.workers;
-        for (const request of this.requests) {
+        for (const request of [...this.unassignedRequests, ...this.assignedRequests]) {
           this.workerSelections[request.serviceRequestId] = request.workerId;
         }
         this.isLoading = false;
@@ -93,6 +131,28 @@ export class AdminComponent implements OnInit {
         this.isLoading = false;
       }
     });
+  }
+
+  applyPendingTaskFilters(): void {
+    this.loadData(false);
+  }
+
+  applyAssignedTaskFilters(): void {
+    this.loadData(false);
+  }
+
+  clearPendingTaskFilters(): void {
+    this.pendingTaskFilters = this.createEmptyTaskFilters();
+    this.loadData(false);
+  }
+
+  clearAssignedTaskFilters(): void {
+    this.assignedTaskFilters = this.createEmptyTaskFilters();
+    this.loadData(false);
+  }
+
+  goToWorkerPage(page: number): void {
+    this.workerPage = Math.min(Math.max(page, 1), this.workerPageCount);
   }
 
   assign(request: AdminRequest): void {
@@ -301,5 +361,34 @@ export class AdminComponent implements OnInit {
 
   private readError(error: HttpErrorResponse, fallback: string): string {
     return typeof error.error?.message === 'string' ? error.error.message : fallback;
+  }
+
+  private loadFilterOptions(): void {
+    forkJoin({
+      categories: this.requestService.getCategories('INCIDENT'),
+      cabins: this.requestService.getCabins()
+    }).subscribe({
+      next: (data: { categories: RequestCategory[]; cabins: Cabin[] }) => {
+        this.categories = data.categories.sort((first, second) => first.name.localeCompare(second.name));
+        this.cabinNumbers = data.cabins.map((cabin) => cabin.cabinNumber);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.filterOptionsError = this.readError(error, 'No se han podido cargar las opciones de filtrado.');
+      }
+    });
+  }
+
+  private getTaskFilters(filtersState: AdminTaskFilterState, assigned: boolean): AdminRequestFilters {
+    const filters: AdminRequestFilters = { assigned };
+    if (filtersState.startDate) filters.startDate = filtersState.startDate;
+    if (filtersState.endDate) filters.endDate = filtersState.endDate;
+    if (filtersState.cabinNumber !== null) filters.cabinNumber = filtersState.cabinNumber;
+    if (filtersState.categoryId !== null) filters.categoryId = filtersState.categoryId;
+    if (filtersState.subcategoryId !== null) filters.subcategoryId = filtersState.subcategoryId;
+    return filters;
+  }
+
+  private createEmptyTaskFilters(): AdminTaskFilterState {
+    return { startDate: '', endDate: '', cabinNumber: null, categoryId: null, subcategoryId: null };
   }
 }

@@ -438,17 +438,54 @@ paths:
     get:
       tags: [Administration]
       summary: Lista solicitudes y asignaciones
-      description: Requiere ROLE_ADMIN. Devuelve los registros existentes de SERVICE_REQUESTS.
+      description: >
+        Requiere ROLE_ADMIN. Devuelve todos los registros existentes de SERVICE_REQUESTS cuando no se envían filtros.
+        Los filtros enviados se combinan con AND y las fechas incluyen ambos límites.
+      parameters:
+        - in: query
+          name: startDate
+          required: false
+          description: Fecha inicial inclusiva de creación (YYYY-MM-DD).
+          schema: { type: string, format: date }
+        - in: query
+          name: endDate
+          required: false
+          description: Fecha final inclusiva de creación (YYYY-MM-DD).
+          schema: { type: string, format: date }
+        - in: query
+          name: cabinNumber
+          required: false
+          description: Número de camarote.
+          schema: { type: integer, minimum: 1 }
+        - in: query
+          name: categoryId
+          required: false
+          description: Identificador de la categoría.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - in: query
+          name: subcategoryId
+          required: false
+          description: Identificador de subcategoría; requiere categoryId y debe pertenecer a esa categoría.
+          schema: { type: integer, format: int64, minimum: 0 }
+        - in: query
+          name: assigned
+          required: false
+          description: true para tareas asignadas, false para pendientes; si se omite incluye ambas.
+          schema: { type: boolean }
       responses:
         '200':
-          description: Solicitudes ordenadas por fecha de creacion
+          description: Solicitudes filtradas y ordenadas por fecha de creación descendente
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/AdminRequestDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/admin/requests/{id}/assignment:
     put:

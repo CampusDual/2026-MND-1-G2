@@ -1,4 +1,4 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { AuthService } from './auth.service';
@@ -93,6 +93,15 @@ export interface AdminRequest {
   priorityManuallyChanged: boolean;
   attemptCount: number;
   deliveredQuantity: number | null;
+}
+
+export interface AdminRequestFilters {
+  startDate?: string;
+  endDate?: string;
+  cabinNumber?: number;
+  categoryId?: number;
+  subcategoryId?: number;
+  assigned?: boolean;
 }
 
 export interface TaskProductDestination {
@@ -199,8 +208,18 @@ export class RequestService {
       { headers: this.headers() });
   }
 
-  getAdminRequests(): Observable<AdminRequest[]> {
-    return this.http.get<AdminRequest[]>('/api/admin/requests', { headers: this.headers() });
+  getAdminRequests(filters: AdminRequestFilters = {}): Observable<AdminRequest[]> {
+    let params = new HttpParams();
+    if (filters.startDate) params = params.set('startDate', filters.startDate);
+    if (filters.endDate) params = params.set('endDate', filters.endDate);
+    if (filters.cabinNumber !== undefined) params = params.set('cabinNumber', filters.cabinNumber);
+    if (filters.categoryId !== undefined) params = params.set('categoryId', filters.categoryId);
+    if (filters.subcategoryId !== undefined) params = params.set('subcategoryId', filters.subcategoryId);
+    if (filters.assigned !== undefined) params = params.set('assigned', filters.assigned);
+    return this.http.get<AdminRequest[]>('/api/admin/requests', {
+      headers: this.headers(),
+      params
+    });
   }
 
   getCabins(): Observable<Cabin[]> {

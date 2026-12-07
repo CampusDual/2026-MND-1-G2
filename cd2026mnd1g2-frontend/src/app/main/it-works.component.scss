@@ -3,6 +3,11 @@
   min-height: 100vh;
   background: var(--ocean-ice);
   color: var(--ocean-text);
+  --customer-title-size: clamp(1.55rem, 4vw, 2.15rem);
+  --customer-section-title-size: 1rem;
+  --customer-option-title-size: .9rem;
+  --customer-description-size: .82rem;
+  --customer-button-size: .9rem;
 }
 
 .customer-page {
@@ -60,7 +65,7 @@
 .customer-page h1 {
   margin: 0 0 10px;
   color: var(--ocean-marine);
-  font-size: clamp(1.55rem, 4vw, 2.15rem);
+  font-size: var(--customer-title-size);
   line-height: 1.2;
   letter-spacing: -.035em;
 }
@@ -68,30 +73,41 @@
 .customer-page h2 {
   margin: 26px 0 12px;
   color: #315568;
-  font-size: 1rem;
+  font-size: var(--customer-section-title-size);
 }
 
 .customer-page .card > p {
   color: var(--ocean-muted);
+  font-size: var(--customer-description-size);
   line-height: 1.65;
 }
 
 .customer-page button {
   min-height: 48px;
-  margin: 6px 6px 6px 0;
-  border: 1px solid transparent;
+  margin: 6px;
+  border: 1px solid var(--ocean-border);
   border-radius: 10px;
   padding: .7rem 1rem;
-  background: var(--ocean-blue);
-  box-shadow: 0 4px 12px rgba(22, 127, 159, .1);
-  color: white;
+  background: var(--ocean-surface-soft);
+  box-shadow: none;
+  color: var(--ocean-marine);
+  font-size: var(--customer-button-size);
   font-weight: 700;
 }
 
-.customer-page button:hover:not(:disabled) {
-  transform: translateY(-1px);
-  background: var(--ocean-marine);
-  color: #fff;
+.customer-page button:is(:hover, :focus-visible):not(:disabled) {
+  border-color: var(--ocean-border);
+  background: var(--ocean-info-bg);
+  color: var(--ocean-marine);
+  transform: none;
+}
+
+.customer-page button:disabled {
+  border-color: var(--ocean-border);
+  background: var(--ocean-surface-soft);
+  color: var(--ocean-muted);
+  opacity: .55;
+  cursor: not-allowed;
 }
 
 .customer-page button:active:not(:disabled) {
@@ -100,59 +116,75 @@
 
 .customer-page .hero button {
   min-height: 48px;
-  margin: 8px auto;
+  margin: 0;
 }
 
-.customer-page .option {
+.customer-page .customer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.customer-page .customer-actions button {
+  margin: 0;
+}
+
+.customer-page :is(.customer-menu-button, .option) {
   display: flex;
   width: 100%;
-  min-height: 58px;
   flex-direction: column;
-  align-items: flex-start;
-  margin: 8px 0;
-  border-color: #dce9ed;
-  background: var(--ocean-surface-soft);
-  box-shadow: none;
-  color: var(--ocean-marine);
+  min-height: 58px;
+  padding: .65rem .85rem;
+  margin: 4px 0;
+  font-size: var(--customer-option-title-size);
   text-align: left;
 }
 
-.customer-page .option:hover {
-  border-color: var(--ocean-turquoise);
+.customer-page .customer-menu-button {
+  align-items: center;
+  text-align: center;
+}
+
+.customer-page .customer-menu-actions {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  gap: 8px;
+}
+
+.customer-page .customer-menu-actions .customer-menu-button {
+  width: min(100%, 520px);
+  height: 82px;
+  min-height: 82px;
+  margin: 0;
+}
+
+.customer-page :is(.customer-menu-button, .option):is(:hover, :focus-visible) {
   background: var(--ocean-info-bg);
+}
+
+.customer-page :is(.customer-menu-button, .option) strong {
   color: var(--ocean-marine);
+  font-size: inherit;
+  font-weight: 800;
 }
 
-.customer-page .option span {
-  margin-top: .25rem;
+.customer-page :is(.customer-menu-button, .option) span {
+  margin-top: .2rem;
   color: var(--ocean-muted);
-  font-size: .9rem;
-  line-height: 1.5;
+  font-size: var(--customer-description-size);
+  line-height: 1.4;
 }
 
-.customer-page .option:hover span {
-  color: #425f6d;
+.customer-page :is(.customer-menu-button, .option):is(:hover, :focus-visible) span {
+  color: var(--ocean-muted);
 }
 
 .customer-page :is(button, select, input, textarea):focus-visible {
   outline: 3px solid rgba(67, 184, 197, .72);
   outline-offset: 2px;
-}
-
-.customer-page .back,
-.customer-page .link-button {
-  border: 0;
-  padding: .2rem;
-  background: transparent;
-  box-shadow: none;
-  color: var(--ocean-blue);
-}
-
-.customer-page .back:hover,
-.customer-page .link-button:hover {
-  transform: none;
-  background: var(--ocean-info-bg);
-  color: var(--ocean-marine);
 }
 
 .customer-page .quantity {
@@ -171,7 +203,6 @@
   min-height: 42px;
   margin: 0;
   padding: 0;
-  font-size: 1.25rem;
 }
 
 .customer-page .quantity strong {
@@ -192,18 +223,6 @@
   width: 18px;
   height: 18px;
   accent-color: var(--ocean-blue);
-}
-
-.customer-page .cancel-button {
-  border-color: #efc3c4;
-  background: var(--ocean-error-bg);
-  box-shadow: none;
-  color: var(--ocean-error);
-}
-
-.customer-page .cancel-button:hover:not(:disabled) {
-  background: #ffe4e4;
-  color: #982f38;
 }
 
 .customer-page > .error-message {
@@ -245,13 +264,14 @@
 .access-unavailable-card h1 {
   margin: 0;
   color: #102d4f;
-  font-size: clamp(1.65rem, 5vw, 2rem);
+  font-size: var(--customer-title-size);
   line-height: 1.2;
 }
 
 .access-message {
   margin: 12px 0 20px;
   color: #293f51;
+  font-size: var(--customer-description-size);
   line-height: 1.55;
 }
 
@@ -281,7 +301,7 @@
 
 .access-info p {
   margin: 0;
-  font-size: .9rem;
+  font-size: var(--customer-description-size);
   line-height: 1.5;
 }
 

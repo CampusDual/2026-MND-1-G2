@@ -11,7 +11,9 @@ import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -289,8 +291,35 @@ public class RequestServiceImpl implements RequestService {
     @Override
     @Transactional(readOnly = true)
     public List<AdminRequestDto> findAllForAdmin() {
-        return requestRepository.findAll().stream()
-                .sorted(Comparator.comparing(ServiceRequestEntity::getCreatedAt).reversed())
+        return findAllForAdmin(null, null, null, null, null, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdminRequestDto> findAllForAdmin(
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer cabinNumber,
+            Long categoryId,
+            Long subcategoryId) {
+        return findAllForAdmin(startDate, endDate, cabinNumber, categoryId, subcategoryId, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdminRequestDto> findAllForAdmin(
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer cabinNumber,
+            Long categoryId,
+            Long subcategoryId,
+            Boolean assigned) {
+        validateAdminRequestFilters(startDate, endDate, cabinNumber, categoryId, subcategoryId);
+        LocalDateTime startDateTime = startDate == null ? null : startDate.atStartOfDay();
+        LocalDateTime endDateTime = endDate == null ? null : endDate.atTime(LocalTime.MAX);
+        return requestRepository.findAllForAdmin(
+                        startDateTime, endDateTime, cabinNumber, categoryId, subcategoryId, assigned)
+                .stream()
                 .map(this::mapAdminRequest)
                 .toList();
     }
@@ -575,6 +604,45 @@ public class RequestServiceImpl implements RequestService {
         return cabinStayRepository
                 .findByAccessTokenAndCabinActiveTrueAndEndedAtIsNull(cabinToken)
                 .orElseThrow(() -> new RequestConflictException("No hay una estancia activa para este camarote"));
+    }
+
+    /**
+     * Comprueba que los filtros de administración formen una combinación válida.
+     *
+     * @param startDate fecha inicial inclusiva
+     * @param endDate fecha final inclusiva
+     * @param cabinNumber número de camarote
+     * @param categoryId identificador de categoría
+     * @param subcategoryId identificador de subcategoría
+     */
+    private void validateAdminRequestFilters(
+            LocalDate startDate,
+            LocalDate endDate,
+            Integer cabinNumber,
+            Long categoryId,
+            Long subcategoryId) {
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la fecha final");
+        }
+        if (cabinNumber != null && cabinNumber <= 0) {
+            throw new IllegalArgumentException("El número de camarote debe ser positivo");
+        }
+        if (categoryId != null && categoryId < 0) {
+            throw new IllegalArgumentException("La categoría no es válida");
+        }
+        if (subcategoryId != null && subcategoryId < 0) {
+            throw new IllegalArgumentException("La subcategoría no es válida");
+        }
+        if (subcategoryId != null && categoryId == null) {
+            throw new IllegalArgumentException("Selecciona una categoría para filtrar por subcategoría");
+        }
+        if (subcategoryId != null) {
+            RequestSubcategoryEntity subcategory = subcategoryRepository.findById(subcategoryId)
+                    .orElseThrow(() -> new IllegalArgumentException("La subcategoría no existe"));
+            if (!Objects.equals(subcategory.getCategory().getCategoryId(), categoryId)) {
+                throw new IllegalArgumentException("La subcategoría no pertenece a la categoría seleccionada");
+            }
+        }
     }
 
     private void validateRequest(ServiceRequestCreateDto request) {

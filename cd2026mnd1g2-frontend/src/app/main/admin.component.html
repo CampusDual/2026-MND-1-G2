@@ -48,22 +48,23 @@
     <details class="request-section overview-section">
       <summary><span>Trabajadores</span><strong>{{ workers.length }}</strong></summary>
       <div class="worker-list-tools">
-      <label class="worker-search">
-        <span>Buscar trabajador</span>
-        <input type="search" [(ngModel)]="workerSearchTerm" placeholder="Nombre o departamento">
-      </label>
-      <label class="worker-state-filter">
-        <span>Estado</span>
-        <select [(ngModel)]="workerStateFilter">
-          <option value="ACTIVE">Activos</option>
-          <option value="INACTIVE">Inactivos</option>
-          <option value="ALL">Todos</option>
-        </select>
-      </label>
+        <label class="worker-search">
+          <span>Buscar trabajador</span>
+          <input type="search" [(ngModel)]="workerSearchTerm" (ngModelChange)="workerPage = 1"
+            placeholder="Nombre o departamento">
+        </label>
+        <label class="worker-state-filter">
+          <span>Estado</span>
+          <select [(ngModel)]="workerStateFilter" (ngModelChange)="workerPage = 1">
+            <option value="ACTIVE">Activos</option>
+            <option value="INACTIVE">Inactivos</option>
+            <option value="ALL">Todos</option>
+          </select>
+        </label>
       </div>
       <div class="worker-list">
-        @for (worker of filteredWorkers; track worker.workerId) {
-          <article class="worker-row">
+        @for (worker of paginatedWorkers; track worker.workerId) {
+          <article>
             <button type="button" class="worker-summary" (click)="openWorkerDetails(worker)">
               <strong>{{ worker.username }}</strong>
               <span>{{ worker.department }} · {{ worker.active ? 'Activo' : 'Inactivo' }}</span>
@@ -73,10 +74,72 @@
           <p class="empty">{{ workerSearchTerm ? 'No hay trabajadores que coincidan con la búsqueda.' : 'No hay trabajadores registrados.' }}</p>
         }
       </div>
+      @if (filteredWorkers.length > workerPageSize) {
+        <nav class="worker-pagination" aria-label="Paginación de trabajadores">
+          <button type="button" class="assign-button" [disabled]="workerPage === 1"
+            (click)="goToWorkerPage(workerPage - 1)">
+            Anterior
+          </button>
+          <span>Página {{ workerPage }} de {{ workerPageCount }}</span>
+          <button type="button" class="assign-button" [disabled]="workerPage === workerPageCount"
+            (click)="goToWorkerPage(workerPage + 1)">
+            Siguiente
+          </button>
+        </nav>
+      }
     </details>
 
     <details class="request-section overview-section">
       <summary><span>Tareas pendientes de asignación</span><strong>{{ unassignedRequests.length }}</strong></summary>
+      <div class="assignment-controls" aria-label="Filtros de tareas pendientes">
+        <label>
+          <span>Desde</span>
+          <input type="date" [(ngModel)]="pendingTaskFilters.startDate" name="pendingStartDate">
+        </label>
+        <label>
+          <span>Hasta</span>
+          <input type="date" [(ngModel)]="pendingTaskFilters.endDate" name="pendingEndDate">
+        </label>
+        <label>
+          <span>Camarote</span>
+          <select [(ngModel)]="pendingTaskFilters.cabinNumber" name="pendingCabinNumber">
+            <option [ngValue]="null">Todos</option>
+            @for (cabinNumber of cabinNumbers; track cabinNumber) {
+              <option [ngValue]="cabinNumber">{{ cabinNumber }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Categoría</span>
+          <select [(ngModel)]="pendingTaskFilters.categoryId"
+            (ngModelChange)="pendingTaskFilters.subcategoryId = null" name="pendingCategoryId">
+            <option [ngValue]="null">Todas</option>
+            @for (category of categories; track category.categoryId) {
+              <option [ngValue]="category.categoryId">{{ category.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Subcategoría</span>
+          <select [(ngModel)]="pendingTaskFilters.subcategoryId" name="pendingSubcategoryId"
+            [disabled]="pendingTaskFilters.categoryId === null || taskSubcategories.length === 0">
+            <option [ngValue]="null">Todas</option>
+            @for (subcategory of taskSubcategories; track subcategory.subcategoryId) {
+              <option [ngValue]="subcategory.subcategoryId">{{ subcategory.name }}</option>
+            }
+          </select>
+        </label>
+        <div class="task-filter-actions">
+          <button type="button" class="assign-button" [disabled]="isLoading" (click)="applyPendingTaskFilters()">
+            Aplicar
+          </button>
+          <button type="button" class="assign-button" [disabled]="isLoading"
+            (click)="clearPendingTaskFilters()">Limpiar</button>
+        </div>
+      </div>
+      @if (filterOptionsError) {
+        <p class="message error-message" role="alert">{{ filterOptionsError }}</p>
+      }
       @if (unassignedRequests.length === 0 && !isLoading) {
         <p class="empty">No hay tareas pendientes de asignación.</p>
       }
@@ -118,6 +181,55 @@
 
     <details class="request-section overview-section">
       <summary><span>Tareas asignadas</span><strong>{{ assignedRequests.length }}</strong></summary>
+      <div class="assignment-controls" aria-label="Filtros de tareas asignadas">
+        <label>
+          <span>Desde</span>
+          <input type="date" [(ngModel)]="assignedTaskFilters.startDate" name="assignedStartDate">
+        </label>
+        <label>
+          <span>Hasta</span>
+          <input type="date" [(ngModel)]="assignedTaskFilters.endDate" name="assignedEndDate">
+        </label>
+        <label>
+          <span>Camarote</span>
+          <select [(ngModel)]="assignedTaskFilters.cabinNumber" name="assignedCabinNumber">
+            <option [ngValue]="null">Todos</option>
+            @for (cabinNumber of cabinNumbers; track cabinNumber) {
+              <option [ngValue]="cabinNumber">{{ cabinNumber }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Categoría</span>
+          <select [(ngModel)]="assignedTaskFilters.categoryId"
+            (ngModelChange)="assignedTaskFilters.subcategoryId = null" name="assignedCategoryId">
+            <option [ngValue]="null">Todas</option>
+            @for (category of categories; track category.categoryId) {
+              <option [ngValue]="category.categoryId">{{ category.name }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Subcategoría</span>
+          <select [(ngModel)]="assignedTaskFilters.subcategoryId" name="assignedSubcategoryId"
+            [disabled]="assignedTaskFilters.categoryId === null || assignedTaskSubcategories.length === 0">
+            <option [ngValue]="null">Todas</option>
+            @for (subcategory of assignedTaskSubcategories; track subcategory.subcategoryId) {
+              <option [ngValue]="subcategory.subcategoryId">{{ subcategory.name }}</option>
+            }
+          </select>
+        </label>
+        <div class="task-filter-actions">
+          <button type="button" class="assign-button" [disabled]="isLoading" (click)="applyAssignedTaskFilters()">
+            Aplicar
+          </button>
+          <button type="button" class="assign-button" [disabled]="isLoading"
+            (click)="clearAssignedTaskFilters()">Limpiar</button>
+        </div>
+      </div>
+      @if (filterOptionsError) {
+        <p class="message error-message" role="alert">{{ filterOptionsError }}</p>
+      }
       @if (assignedRequests.length === 0 && !isLoading) {
         <p class="empty">Todavía no hay tareas asignadas.</p>
       }

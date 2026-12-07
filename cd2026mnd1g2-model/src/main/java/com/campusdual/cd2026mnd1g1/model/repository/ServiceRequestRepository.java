@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 public interface ServiceRequestRepository extends JpaRepository<ServiceRequestEntity, Long> {
@@ -20,6 +21,26 @@ public interface ServiceRequestRepository extends JpaRepository<ServiceRequestEn
     boolean existsByWorkerWorkerId(Long workerId);
 
     List<ServiceRequestEntity> findAllByCabinActiveTrueOrderByCreatedAtDesc();
+
+    @Query("""
+            SELECT request FROM ServiceRequestEntity request
+            WHERE (:startDate IS NULL OR request.createdAt >= :startDate)
+              AND (:endDate IS NULL OR request.createdAt <= :endDate)
+              AND (:cabinNumber IS NULL OR request.cabin.cabinNumber = :cabinNumber)
+              AND (:categoryId IS NULL OR request.category.categoryId = :categoryId)
+              AND (:subcategoryId IS NULL OR request.subcategory.subcategoryId = :subcategoryId)
+              AND (:assigned IS NULL
+                   OR (:assigned = TRUE AND request.worker IS NOT NULL)
+                   OR (:assigned = FALSE AND request.worker IS NULL))
+            ORDER BY request.createdAt DESC
+            """)
+    List<ServiceRequestEntity> findAllForAdmin(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("cabinNumber") Integer cabinNumber,
+            @Param("categoryId") Long categoryId,
+            @Param("subcategoryId") Long subcategoryId,
+            @Param("assigned") Boolean assigned);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT request FROM ServiceRequestEntity request WHERE request.serviceRequestId = :requestId")

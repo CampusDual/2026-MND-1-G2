@@ -2,12 +2,14 @@ package com.campusdual.cd2026mnd1g1.ws.controller;
 
 import com.campusdual.cd2026mnd1g1.api.dto.*;
 import com.campusdual.cd2026mnd1g1.api.service.RequestService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -104,11 +106,28 @@ public class RequestController {
         return ResponseEntity.ok(requestService.findCurrentWorker(principal.getName()));
     }
 
-    /** Devuelve las solicitudes para que el administrador las asigne o reasigne. */
+    /**
+     * Devuelve las solicitudes del administrador aplicando los filtros opcionales indicados.
+     *
+     * @param startDate fecha inicial inclusiva
+     * @param endDate fecha final inclusiva
+     * @param cabinNumber número de camarote
+     * @param categoryId identificador de categoría
+     * @param subcategoryId identificador de subcategoría
+     * @param assigned true para tareas asignadas, false para pendientes y null para todas
+     * @return solicitudes que cumplen todos los filtros recibidos
+     */
     @GetMapping("/admin/requests")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<List<AdminRequestDto>> findAdminRequests() {
-        return ResponseEntity.ok(requestService.findAllForAdmin());
+    public ResponseEntity<List<AdminRequestDto>> findAdminRequests(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(required = false) Integer cabinNumber,
+            @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) Long subcategoryId,
+            @RequestParam(required = false) Boolean assigned) {
+        return ResponseEntity.ok(requestService.findAllForAdmin(
+                startDate, endDate, cabinNumber, categoryId, subcategoryId, assigned));
     }
 
     /** Asigna o reasigna una solicitud existente a un trabajador. */
