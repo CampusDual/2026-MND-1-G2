@@ -21,15 +21,26 @@ import com.campusdual.cd2026mnd1g1.model.repository.WorkerRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.UUID;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @Transactional
 class StockInventoryIT {
 
@@ -53,6 +64,95 @@ class StockInventoryIT {
 
     @Autowired
     private WorkerRepository workerRepository;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    void workerCanReadStockButCannotManageInventory() throws Exception {
+        StockProductDto product = createProduct("CONSUMABLE", 10, 2);
+        String workerAuth = workerAuthorization();
+
+        mockMvc.perform(get("/api/stock")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuth))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/stock")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Unauthorized product","stockType":"CONSUMABLE","initialUnits":1,
+                                 "minimumStock":0,"description":null,"subcategoryId":null,
+                                 "subcategoryIds":[],"idempotencyKey":"unauthorized-create"}
+                                """))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/stock/" + product.productId())
+                        .header(HttpHeaders.AUTHORIZATION, workerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Unauthorized update","description":null,"minimumStock":0,
+                                 "subcategoryIds":[]}
+                                """))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/stock/laundry/move")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"productId":1,"fromState":"PENDING","toState":"WASHING",
+                                 "quantity":1,"idempotencyKey":"unauthorized-laundry","reason":null}
+                                """))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/stock/" + product.productId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"movementType":"STOCK_ENTRY","quantity":1,"sourceState":null,
+                                 "reason":null,"idempotencyKey":"unauthorized-entry","serviceRequestId":null}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void updatingSubcategoryPersistsWithoutChangingStockOrMovementHistory() throws Exception {
+        var availableSubcategories = subcategoryRepository.findAll().stream()
+                .filter(row -> "SERVICE".equals(row.getCategory().getType()))
+                .filter(row -> stockRepository.findBySubcategorySubcategoryId(row.getSubcategoryId()).isEmpty())
+                .limit(2)
+                .toList();
+        assertThat(availableSubcategories).hasSize(2);
+        var initialSubcategory = availableSubcategories.get(0);
+        var updatedSubcategory = availableSubcategories.get(1);
+        String creationKey = UUID.randomUUID().toString();
+        StockProductDto created = stockService.createProduct(new StockCreateRequestDto(
+                "Subcategory edit product " + creationKey,
+                "CONSUMABLE",
+                17,
+                3,
+                "Product for subcategory persistence",
+                initialSubcategory.getSubcategoryId(),
+                UUID.randomUUID().toString()), "admin");
+        int movementCount = movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
+                created.productId()).size();
+
+        mockMvc.perform(put("/api/stock/" + created.productId())
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"%s","description":"Product for subcategory persistence",
+                                 "minimumStock":5,"subcategoryIds":[%d]}
+                                """.formatted(created.name(), updatedSubcategory.getSubcategoryId())))
+                .andExpect(status().isOk());
+
+        StockProductDto reloaded = stockService.findStock().products().stream()
+                .filter(product -> product.productId().equals(created.productId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(reloaded.subcategoryId()).isEqualTo(updatedSubcategory.getSubcategoryId());
+        assertThat(reloaded.subcategoryIds()).containsOnly(updatedSubcategory.getSubcategoryId());
+        assertThat(reloaded.uds()).isEqualTo(17);
+        assertThat(reloaded.warehouseUnits()).isEqualTo(17);
+        assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
+                created.productId())).hasSize(movementCount);
+    }
 
     @Test
     void reusableInventoryMovesBetweenWarehouseLaundryAndDisposalWithHistory() {
@@ -268,5 +368,15 @@ class StockInventoryIT {
     private LaundryMoveDto laundryMove(Long productId, String from, String to, int quantity) {
         return new LaundryMoveDto(
                 productId, from, to, quantity, UUID.randomUUID().toString(), null);
+    }
+
+    private String workerAuthorization() {
+        return "Basic " + Base64.getEncoder().encodeToString(
+                "Laura Méndez:worker1234".getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String adminAuthorization() {
+        return "Basic " + Base64.getEncoder().encodeToString(
+                "admin:admin1234".getBytes(StandardCharsets.UTF_8));
     }
 }

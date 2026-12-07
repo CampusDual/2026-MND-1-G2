@@ -6,7 +6,6 @@
     </div>
     <nav>
       @if (isAdmin) {
-        <button type="button" class="header-link" (click)="backToCabin()">Cliente</button>
         <button type="button" class="header-link" (click)="goToAdmin()">Administrador</button>
       }
       <button type="button" class="header-link" (click)="goToStock()">Stock</button>
@@ -33,7 +32,15 @@
     </section>
   }
 
-  @if (errorMessage) { <p class="error-message">{{ errorMessage }}</p> }
+  @if (errorMessage) { <p class="error-message" role="alert">{{ errorMessage }}</p> }
+  @if (successMessage) {
+    <p class="success-message" role="status">
+      {{ successMessage }}
+      @if (isAdmin) {
+        <button type="button" class="success-link" (click)="goToAdmin()">Ver en administración</button>
+      }
+    </p>
+  }
 
   @if (!department) {
     <section class="department-selection">
@@ -55,22 +62,14 @@
       </div>
 
       @if (showIncidentForm) {
-        <section class="inventory-operation">
+        <section class="inventory-operation incident-form">
           <h2>Nueva incidencia</h2>
           <label><span>Tipo</span>
-            <select [(ngModel)]="incidentCategoryId" name="incidentCategory">
+            <select [ngModel]="incidentCategoryId" (ngModelChange)="selectIncidentCategory($event)" name="incidentCategory">
               <option [ngValue]="null">Selecciona un tipo</option>
               @for (category of incidentCategories; track category.categoryId) {
                 <option [ngValue]="category.categoryId">{{ category.name }}</option>
               }
-
-              <section class="priority-filters" aria-label="Filtrar tareas por prioridad">
-                <button type="button" [class.active]="priorityFilter === 'ALL'" (click)="priorityFilter = 'ALL'">Todas</button>
-                <button type="button" [class.active]="priorityFilter === 'URGENTE'" (click)="priorityFilter = 'URGENTE'">⚠ Urgentes</button>
-                <button type="button" [class.active]="priorityFilter === 'NORMAL'" (click)="priorityFilter = 'NORMAL'">Normal</button>
-                <button type="button" [class.active]="priorityFilter === 'ALTA'" (click)="priorityFilter = 'ALTA'">Alta</button>
-                <button type="button" [class.active]="priorityFilter === 'BAJA'" (click)="priorityFilter = 'BAJA'">Baja</button>
-              </section>
             </select>
           </label>
           <label><span>Problema</span>
@@ -85,9 +84,9 @@
               }
             </select>
           </label>
-          <label><span>Descripción breve</span><input [(ngModel)]="incidentDescription" name="incidentDescription"></label>
-          <label><span>Camarote</span><input type="number" min="1" [(ngModel)]="incidentCabinNumber" name="incidentCabin"></label>
-          <button type="button" class="resolve-button" (click)="reportIncident()">REGISTRAR INCIDENCIA</button>
+          <label><span>Descripción breve</span><textarea [(ngModel)]="incidentDescription" name="incidentDescription" maxlength="255" rows="2"></textarea></label>
+          <label><span>Camarote</span><input type="number" min="1" step="1" [(ngModel)]="incidentCabinNumber" name="incidentCabin"></label>
+          <button type="button" class="resolve-button" [disabled]="incidentCategories.length === 0" (click)="reportIncident()">REGISTRAR INCIDENCIA</button>
         </section>
       }
 
@@ -96,6 +95,14 @@
         <article class="counter assigned"><strong>{{ inProgress.length }}</strong><span>En curso</span></article>
         <article class="counter resolved"><strong>{{ resolved.length }}</strong><span>Finalizadas</span></article>
       </div>
+
+      <section class="priority-filters" aria-label="Filtrar tareas por prioridad">
+        <button type="button" [class.active]="priorityFilter === 'ALL'" (click)="priorityFilter = 'ALL'">Todas</button>
+        <button type="button" [class.active]="priorityFilter === 'URGENTE'" (click)="priorityFilter = 'URGENTE'">⚠ Urgentes</button>
+        <button type="button" [class.active]="priorityFilter === 'NORMAL'" (click)="priorityFilter = 'NORMAL'">Normal</button>
+        <button type="button" [class.active]="priorityFilter === 'ALTA'" (click)="priorityFilter = 'ALTA'">Alta</button>
+        <button type="button" [class.active]="priorityFilter === 'BAJA'" (click)="priorityFilter = 'BAJA'">Baja</button>
+      </section>
 
       @if (isLoading) { <p class="loading">Cargando solicitudes...</p> }
 

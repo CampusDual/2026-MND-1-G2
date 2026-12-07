@@ -15,6 +15,7 @@ import { StockProduct, StockService, StockSummary } from '../core/stock.service'
   styleUrl: './laundry.component.scss'
 })
 export class LaundryComponent implements OnInit, OnDestroy {
+  readonly isAdmin: boolean;
   products: StockProduct[] = [];
   quantities: Record<number, number> = {};
   errorMessage = '';
@@ -26,7 +27,9 @@ export class LaundryComponent implements OnInit, OnDestroy {
     private readonly stockService: StockService,
     public readonly authService: AuthService,
     private readonly router: Router
-  ) {}
+  ) {
+    this.isAdmin = this.authService.hasRole('ROLE_ADMIN');
+  }
 
   ngOnInit(): void {
     this.load();
@@ -59,7 +62,7 @@ export class LaundryComponent implements OnInit, OnDestroy {
 
   move(product: StockProduct, from: 'PENDING' | 'WASHING' | 'CLEAN',
        to: 'WASHING' | 'CLEAN' | 'WAREHOUSE'): void {
-    if (this.isMoving) {
+    if (!this.isAdmin || this.isMoving) {
       return;
     }
     const quantity = from === 'PENDING'

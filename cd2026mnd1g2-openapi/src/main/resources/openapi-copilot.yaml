@@ -568,7 +568,8 @@ paths:
         '500': { $ref: '#/components/responses/InternalServerError' }
     post:
       tags: [Stock]
-      summary: Crea un producto y registra su inventario inicial
+      summary: Crea un producto y registra su inventario inicial (solo administrador)
+      description: Los trabajadores reciben una respuesta 403; pueden consultar el inventario, pero no gestionar productos.
       operationId: createStockProduct
       requestBody:
         required: true
@@ -615,7 +616,8 @@ paths:
           minimum: 1
     put:
       tags: [Stock]
-      summary: Actualiza los datos descriptivos y el mínimo de un producto
+      summary: Actualiza los datos descriptivos y el mínimo de un producto (solo administrador)
+      description: La actualización incluye las subcategorías asociadas y no altera cantidades ni movimientos.
       operationId: updateStockProduct
       requestBody:
         required: true
@@ -669,6 +671,9 @@ paths:
       summary: Registra una entrada, consumo, movimiento de lavandería o desecho
       operationId: createStockMovement
       description: >
+        Los administradores pueden registrar operaciones de inventario. Los trabajadores solo pueden registrar
+        consumos, lavandería o desechos asociados a una tarea de Housekeeping en curso que tengan asignada;
+        una operación de trabajador sin tarea asociada se rechaza con 403.
         Puede asociarse a una tarea de Housekeeping en curso para registrar al trabajador responsable.
         El consumo y el desecho de productos consumibles deben corresponder a la subcategoría de la tarea
         y su suma no puede superar la cantidad solicitada. Si se registran movimientos explícitos, su
@@ -701,17 +706,26 @@ paths:
   /api/incidents:
     post:
       tags: [Workers]
-      summary: Reporta una incidencia desde Housekeeping
+      summary: Reporta una incidencia desde Housekeeping (administrador o trabajador)
+      description: Reutiliza el formulario de incidencias y crea una solicitud pendiente de asignación.
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/ServiceRequestCreateDto' }
       responses:
-        '201': { description: Incidencia creada }
+        '201':
+          description: Incidencia creada y pendiente de asignación
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServiceRequestDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
   /api/worker-requests/{id}/attempt:
     post:
       tags: [Workers]
@@ -744,7 +758,7 @@ paths:
   /api/stock/laundry/move:
     post:
       tags: [Stock]
-      summary: Mueve cantidades entre estados de lavandería o al almacén
+      summary: Mueve cantidades entre estados de lavandería o al almacén (solo administrador)
       requestBody:
         required: true
         content:

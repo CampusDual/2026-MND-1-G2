@@ -12,6 +12,7 @@
   </header>
   @if (errorMessage) { <p class="error-message">{{ errorMessage }}</p> }
   @if (successMessage) { <p class="success-message">{{ successMessage }}</p> }
+  @if (!isAdmin) { <p class="read-only-note">Vista de consulta. La gestión de movimientos de lavandería está reservada al administrador.</p> }
   <section class="laundry-columns">
     <article>
       <h2>Pendiente de lavar</h2>
@@ -20,8 +21,10 @@
           <div class="laundry-card">
             <strong>{{ product.name }}</strong>
             <span>{{ product.laundryPendingUnits }} uds.</span>
-            <input type="number" min="0" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryPendingUnits">
-            <button type="button" [disabled]="isMoving" (click)="move(product, 'PENDING', 'WASHING')">A lavando</button>
+            @if (isAdmin) {
+              <input type="number" min="0" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryPendingUnits">
+              <button type="button" [disabled]="isMoving" (click)="move(product, 'PENDING', 'WASHING')">A lavando</button>
+            }
           </div>
         }
       }
@@ -33,7 +36,9 @@
           <div class="laundry-card">
             <strong>{{ product.name }}</strong>
             <span>{{ product.laundryWashingUnits }} uds.</span>
-            <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">A limpio</button>
+            @if (isAdmin) {
+              <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">A limpio</button>
+            }
           </div>
         }
       }
@@ -45,7 +50,9 @@
           <div class="laundry-card">
             <strong>{{ product.name }}</strong>
             <span>{{ product.laundryCleanUnits }} uds.</span>
-            <button type="button" [disabled]="isMoving" (click)="move(product, 'CLEAN', 'WAREHOUSE')">Al almacén</button>
+            @if (isAdmin) {
+              <button type="button" [disabled]="isMoving" (click)="move(product, 'CLEAN', 'WAREHOUSE')">Al almacén</button>
+            }
           </div>
         }
       }

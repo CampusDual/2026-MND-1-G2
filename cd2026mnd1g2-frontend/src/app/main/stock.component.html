@@ -7,7 +7,6 @@
     <nav>
       <button type="button" class="header-link" (click)="backToWorkers()">Trabajadores</button>
       @if (isAdmin) {
-        <button type="button" class="header-link" (click)="goToCustomer()">Cliente</button>
         <button type="button" class="header-link" (click)="goToAdmin()">Administrador</button>
       }
       <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
@@ -20,7 +19,9 @@
         <h1>Stock</h1>
         <p>Inventario de Housekeeping actualizado desde la base de datos.</p>
       </div>
-      <button type="button" class="primary-button" (click)="startCreate()">Nuevo producto</button>
+      @if (isAdmin) {
+        <button type="button" class="primary-button" (click)="startCreate()">Nuevo producto</button>
+      }
     </div>
 
     @if (errorMessage) { <p class="message error-message" role="alert">{{ errorMessage }}</p> }
@@ -144,25 +145,29 @@
             @if (selectedProduct.description) { <p>{{ selectedProduct.description }}</p> }
           </div>
           <div class="detail-actions">
-            <button type="button" class="secondary-button" (click)="editProduct(selectedProduct)">Editar</button>
+            @if (isAdmin) {
+              <button type="button" class="secondary-button" (click)="editProduct(selectedProduct)">Editar</button>
+            }
             <button type="button" class="close-button" (click)="closeDetails()" aria-label="Cerrar">×</button>
           </div>
         </div>
 
         <div class="detail-grid">
-          <div>
-            <h3>Registrar entrada de stock</h3>
-            <p>Las unidades se añadirán al almacén; la operación quedará en el historial.</p>
-            <form class="entry-form" (ngSubmit)="registerEntry()">
-              <label>
-                <span>Unidades recibidas</span>
-                <input type="number" name="entryQuantity" [(ngModel)]="entryQuantity" min="1" step="1" required>
-              </label>
-              <button type="submit" class="primary-button" [disabled]="isRegisteringEntry">
-                {{ isRegisteringEntry ? 'Registrando...' : 'Registrar entrada' }}
-              </button>
-            </form>
-          </div>
+          @if (isAdmin) {
+            <div>
+              <h3>Registrar entrada de stock</h3>
+              <p>Las unidades se añadirán al almacén; la operación quedará en el historial.</p>
+              <form class="entry-form" (ngSubmit)="registerEntry()">
+                <label>
+                  <span>Unidades recibidas</span>
+                  <input type="number" name="entryQuantity" [(ngModel)]="entryQuantity" min="1" step="1" required>
+                </label>
+                <button type="submit" class="primary-button" [disabled]="isRegisteringEntry">
+                  {{ isRegisteringEntry ? 'Registrando...' : 'Registrar entrada' }}
+                </button>
+              </form>
+            </div>
+          }
           <div>
             <h3>Historial de movimientos</h3>
             @if (movements.length === 0) {

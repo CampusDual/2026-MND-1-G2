@@ -65,7 +65,9 @@ export class StockComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadStock();
-    this.loadServiceSubcategories();
+    if (this.isAdmin) {
+      this.loadServiceSubcategories();
+    }
     this.stockUpdatesSubscription = this.stockService.watchStockUpdates().subscribe({
       next: () => {
         this.loadStock();
@@ -137,7 +139,9 @@ export class StockComponent implements OnInit, OnDestroy {
     this.formMinimumStock = product.minimumStock;
     this.formDescription = product.description ?? '';
     this.formSubcategoryId = product.subcategoryId;
-    this.formSubcategoryIds = [...(product.subcategoryIds ?? [])];
+    this.formSubcategoryIds = product.subcategoryIds?.length
+      ? [...product.subcategoryIds]
+      : product.subcategoryId === null ? [] : [product.subcategoryId];
     this.showEditor = true;
     this.errorMessage = '';
     this.successMessage = '';
@@ -251,12 +255,6 @@ export class StockComponent implements OnInit, OnDestroy {
 
   backToWorkers(): void {
     this.router.navigate(['/workers']);
-  }
-
-  goToCustomer(): void {
-    if (this.isAdmin) {
-      this.router.navigate(['/it-works']);
-    }
   }
 
   goToAdmin(): void {

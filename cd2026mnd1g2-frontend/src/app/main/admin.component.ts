@@ -26,6 +26,8 @@ export class AdminComponent implements OnInit {
   errorMessage = '';
   successMessage = '';
   showWorkerForm = false;
+  workerSearchTerm = '';
+  selectedWorker: Worker | null = null;
   workerName = '';
   workerPassword = '';
   workerDepartment: 'HOUSEKEEPING' | 'MANTENIMIENTO' = 'HOUSEKEEPING';
@@ -49,6 +51,13 @@ export class AdminComponent implements OnInit {
 
   get assignedRequests(): AdminRequest[] {
     return this.requests.filter((request) => request.workerId !== null);
+  }
+
+  get filteredWorkers(): Worker[] {
+    const search = this.workerSearchTerm.trim().toLocaleLowerCase();
+    return this.workers.filter((worker) =>
+      worker.username.toLocaleLowerCase().includes(search)
+      || worker.department.toLocaleLowerCase().includes(search));
   }
 
   loadData(): void {
@@ -124,6 +133,7 @@ export class AdminComponent implements OnInit {
 
   openWorkerForm(): void {
     this.showWorkerForm = true;
+    this.selectedWorker = null;
     this.editingWorkerId = null;
     this.workerName = '';
     this.workerPassword = '';
@@ -131,6 +141,7 @@ export class AdminComponent implements OnInit {
   }
 
   editWorker(worker: Worker): void {
+    this.selectedWorker = null;
     this.editingWorkerId = worker.workerId;
     this.workerName = worker.username;
     this.workerPassword = '';
@@ -175,6 +186,7 @@ export class AdminComponent implements OnInit {
     }
     this.requestService.deactivateWorker(worker.workerId).subscribe({
       next: () => {
+        this.selectedWorker = null;
         this.successMessage = 'Trabajador desactivado correctamente.';
         this.loadData();
       },
@@ -214,8 +226,12 @@ export class AdminComponent implements OnInit {
     });
   }
 
-  goToCustomer(): void {
-    this.router.navigate(['/it-works']);
+  openWorkerDetails(worker: Worker): void {
+    this.selectedWorker = worker;
+  }
+
+  closeWorkerDetails(): void {
+    this.selectedWorker = null;
   }
 
   goToCabins(): void {

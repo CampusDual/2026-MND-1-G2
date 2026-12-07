@@ -192,6 +192,10 @@ export class ItWorksComponent implements OnInit, OnDestroy {
     this.router.navigate(['/admin']);
   }
 
+  goToLogin(): void {
+    this.router.navigate(['/login']);
+  }
+
   goToStock(): void {
     this.router.navigate(['/stock']);
   }

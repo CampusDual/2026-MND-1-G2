@@ -5,7 +5,15 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { RequestCategory, RequestService, TaskResolution, Worker, WorkerDepartment, WorkerRequest } from '../core/request.service';
+import {
+  RequestCategory,
+  RequestService,
+  ServiceRequest,
+  TaskResolution,
+  Worker,
+  WorkerDepartment,
+  WorkerRequest
+} from '../core/request.service';
 import {
   StockMovementType,
   StockProduct,
@@ -43,6 +51,7 @@ export class WorkersComponent implements OnInit {
   inventorySuccess: Record<number, string> = {};
   isLoading = false;
   errorMessage = '';
+  successMessage = '';
   incidentCategories: RequestCategory[] = [];
   showIncidentForm = false;
   incidentCategoryId: number | null = null;
@@ -66,6 +75,10 @@ export class WorkersComponent implements OnInit {
   ngOnInit(): void {
     this.isAdmin = this.authService.hasRole('ROLE_ADMIN');
     if (this.isAdmin) {
+      this.incidentCabinNumber = null;
+    }
+    this.loadIncidentCategories();
+    if (this.isAdmin) {
       this.requestService.getWorkers().subscribe({
         next: (workers: Worker[]) => this.workers = workers,
         error: (error: HttpErrorResponse) => {
@@ -87,10 +100,6 @@ export class WorkersComponent implements OnInit {
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se ha podido identificar al trabajador autenticado.');
       }
-    });
-    this.requestService.getCategories('INCIDENT').subscribe({
-      next: (categories) => this.incidentCategories = categories,
-      error: () => this.errorMessage = 'No se han podido cargar las categorías de incidencia.'
     });
   }
 
@@ -311,6 +320,14 @@ export class WorkersComponent implements OnInit {
       this.errorMessage = 'Selecciona tipo y ubicación de la incidencia.';
       return;
     }
+    if (this.incidentCabinNumber === null
+      || !Number.isInteger(this.incidentCabinNumber)
+      || this.incidentCabinNumber <= 0) {
+      this.errorMessage = 'Indica un número de camarote válido.';
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
     this.requestService.reportIncident({
       categoryId: this.incidentCategoryId,
       subcategoryId: this.incidentSubcategoryId,
@@ -319,10 +336,13 @@ export class WorkersComponent implements OnInit {
       cabinNumber: this.incidentCabinNumber,
       description: this.incidentDescription.trim() || null
     }).subscribe({
-      next: () => {
+      next: (incident: ServiceRequest) => {
         this.showIncidentForm = false;
+        this.incidentCategoryId = null;
+        this.incidentSubcategoryId = null;
         this.incidentDescription = '';
-        this.loadRequests();
+        this.incidentCabinNumber = this.isAdmin ? null : 405;
+        this.successMessage = `Incidencia #${incident.serviceRequestId} registrada y pendiente de asignación.`;
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se ha podido registrar la incidencia.');
@@ -364,16 +384,15 @@ export class WorkersComponent implements OnInit {
     this.consumableProducts = [];
   }
 
-  backToCabin(): void {
-    if (this.isAdmin) {
-      this.router.navigate(['/it-works']);
-    }
-  }
-
   goToAdmin(): void {
     if (this.isAdmin) {
       this.router.navigate(['/admin']);
     }
+  }
+
+  selectIncidentCategory(categoryId: number | null): void {
+    this.incidentCategoryId = categoryId;
+    this.incidentSubcategoryId = null;
   }
 
   goToStock(): void {
@@ -430,6 +449,15 @@ export class WorkersComponent implements OnInit {
       },
       error: (error: HttpErrorResponse) => {
         this.errorMessage = this.readError(error, 'No se han podido cargar los productos de inventario.');
+      }
+    });
+  }
+
+  private loadIncidentCategories(): void {
+    this.requestService.getCategories('INCIDENT').subscribe({
+      next: (categories) => this.incidentCategories = categories,
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se han podido cargar las categorías de incidencia.');
       }
     });
   }

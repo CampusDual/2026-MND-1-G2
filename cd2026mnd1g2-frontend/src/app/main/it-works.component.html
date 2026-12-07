@@ -1,3 +1,26 @@
+@if (isPublicAccess && screen === 'loading' && errorMessage) {
+  <main class="access-unavailable-page">
+    <article class="access-unavailable-card">
+      <img class="access-illustration" src="/images/cruisemanager/access-denied-illustration.png"
+        alt="Tarjeta de acceso con símbolo de prohibición" loading="lazy">
+      <h1>Acceso no disponible</h1>
+      <p class="access-message">Tu camarote ya no está activo, por lo que no puedes realizar esta operación</p>
+      <aside class="access-info">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 11v5m0-8h.01"></path>
+        </svg>
+        <p>Si crees que se trata de un error, contacta con recepción o con el personal del crucero</p>
+      </aside>
+      <button type="button" class="home-button" (click)="goToLogin()">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 16.5h18l-2.2-4.2a2 2 0 0 0-1.8-1.1h-2.1l-1.2-3.1a2 2 0 0 0-1.9-1.3H8.5a2 2 0 0 0-1.8 1.1L3 14.5v2Zm0 0 2 2h13l3-2M7.5 11.2h4.8"></path>
+        </svg>
+        Volver al inicio
+      </button>
+    </article>
+  </main>
+} @else {
 <main class="customer-page">
   <header>
     <span>{{ cabinNumber ? 'Mi camarote · ' + cabinNumber : 'Acceso de cliente' }}</span>
@@ -58,3 +81,4 @@
     </section>
   }
 </main>
+}

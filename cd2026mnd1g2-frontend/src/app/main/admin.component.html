@@ -7,7 +7,6 @@
     <nav>
       <button type="button" class="header-link" (click)="goToCabins()">Camarotes</button>
       <button type="button" class="header-link" (click)="goToWorkers()">Trabajadores</button>
-      <button type="button" class="header-link" (click)="goToCustomer()">Cliente</button>
       <button type="button" class="header-link" (click)="goToStock()">Stock</button>
       <button type="button" class="header-link" (click)="goToLaundry()">Lavandería</button>
       <button type="button" class="header-link" (click)="logout()">Cerrar sesión</button>
@@ -56,15 +55,20 @@
 
     <section class="request-section">
       <h2>Trabajadores <span>{{ workers.length }}</span></h2>
+      <label class="worker-search">
+        <span>Buscar trabajador</span>
+        <input type="search" [(ngModel)]="workerSearchTerm" placeholder="Nombre o departamento">
+      </label>
       <div class="worker-list">
-        @for (worker of workers; track worker.workerId) {
+        @for (worker of filteredWorkers; track worker.workerId) {
           <article class="worker-row">
-            <div><strong>{{ worker.username }}</strong><span>{{ worker.department }}</span></div>
-            <div class="worker-actions">
-              <button type="button" class="assign-button" (click)="editWorker(worker)">Editar</button>
-              <button type="button" class="deactivate-button" (click)="deactivateWorker(worker)">Desactivar</button>
-            </div>
+            <button type="button" class="worker-summary" (click)="openWorkerDetails(worker)">
+              <strong>{{ worker.username }}</strong>
+              <span>{{ worker.department }}</span>
+            </button>
           </article>
+        } @empty {
+          <p class="empty">{{ workerSearchTerm ? 'No hay trabajadores que coincidan con la búsqueda.' : 'No hay trabajadores registrados.' }}</p>
         }
       </div>
     </section>
@@ -160,4 +164,24 @@
       </div>
     </section>
   </section>
+
+  @if (selectedWorker) {
+    <div class="worker-modal-backdrop" (click)="closeWorkerDetails()">
+      <section class="worker-modal" role="dialog" aria-modal="true" aria-labelledby="worker-detail-title"
+        (click)="$event.stopPropagation()">
+        <button type="button" class="worker-modal-close" aria-label="Cerrar"
+          (click)="closeWorkerDetails()">×</button>
+        <span class="worker-modal-eyebrow">DETALLE DEL TRABAJADOR</span>
+        <h2 id="worker-detail-title">{{ selectedWorker.username }}</h2>
+        <dl>
+          <div><dt>Departamento</dt><dd>{{ selectedWorker.department }}</dd></div>
+          <div><dt>Estado</dt><dd>{{ selectedWorker.active ? 'Activo' : 'Inactivo' }}</dd></div>
+        </dl>
+        <div class="worker-modal-actions">
+          <button type="button" class="assign-button" (click)="editWorker(selectedWorker)">Editar</button>
+          <button type="button" class="deactivate-button" (click)="deactivateWorker(selectedWorker)">Desactivar</button>
+        </div>
+      </section>
+    </div>
+  }
 </main>
