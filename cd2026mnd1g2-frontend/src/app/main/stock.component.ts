@@ -3,9 +3,19 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { RequestCategory, RequestService, RequestSubcategory } from '../core/request.service';
+import {
+  ProductSupplierLink,
+  Supplier,
+  SupplierProduct,
+  SupplierProductLink,
+  SupplierProductUpdate,
+  SupplierService,
+  SupplierSummary,
+  SupplierUpsertRequest
+} from '../core/supplier.service';
 import {
   StockMovement,
   StockProduct,
@@ -27,6 +37,7 @@ import {
 })
 export class StockComponent implements OnInit, OnDestroy {
   readonly isAdmin: boolean;
+  activeSection: 'INVENTORY' | 'SUPPLIERS' = 'INVENTORY';
   products: StockProduct[] = [];
   summary: StockSummary | null = null;
   subcategories: RequestSubcategory[] = [];
@@ -52,10 +63,59 @@ export class StockComponent implements OnInit, OnDestroy {
   formSubcategoryId: number | null = null;
   formSubcategoryIds: number[] = [];
   entryQuantity = 1;
+  supplierSummary: SupplierSummary | null = null;
+  suppliers: Supplier[] = [];
+  supplierProductIdsBySupplier = new Map<number, Set<number>>();
+  selectedSupplier: Supplier | null = null;
+  supplierProducts: SupplierProduct[] = [];
+  productSuppliers: SupplierProduct[] = [];
+  inventorySupplierProductId: number | null = null;
+  inventoryProductSuppliers: SupplierProduct[] = [];
+  isLoadingInventoryProductSuppliers = false;
+  inventoryProductSuppliersError = '';
+  isLoadingSuppliers = false;
+  isLoadingSupplierDetails = false;
+  isLoadingSupplierProducts = false;
+  isLoadingProductSuppliers = false;
+  isSavingSupplier = false;
+  isSavingSupplierLocation = false;
+  isLinkingSupplierProducts = false;
+  isLinkingProductSupplier = false;
+  isUpdatingSupplierPrice = false;
+  showSupplierEditor = false;
+  showSupplierProductLink = false;
+  showProductSupplierLink = false;
+  editingSupplier: Supplier | null = null;
+  supplierSearchTerm = '';
+  supplierProductFilterTerm = '';
+  supplierCityFilterTerm = '';
+  supplierStockFilter: 'ALL' | 'CORRECT' | 'REORDER' = 'ALL';
+  supplierProductSearchTerm = '';
+  supplierLinkSearchTerm = '';
+  supplierName = '';
+  supplierEmail = '';
+  supplierPhone = '';
+  supplierContactPerson = '';
+  supplierActive = true;
+  supplierLocationName = '';
+  supplierLinkRows: Array<{
+    productId: number;
+    productName: string;
+    productType: StockType;
+    unitPrice: number;
+    supplierReference: string;
+  }> = [];
+  selectedProductSupplierId: number | null = null;
+  productSupplierUnitPrice = 0;
+  productSupplierReference = '';
+  supplierPriceProductId: number | null = null;
+  supplierPrice = 0;
+  supplierPriceReference = '';
   private stockUpdatesSubscription: Subscription | null = null;
 
   constructor(
     private readonly stockService: StockService,
+    private readonly supplierService: SupplierService,
     private readonly requestService: RequestService,
     private readonly authService: AuthService,
     private readonly router: Router
@@ -94,6 +154,110 @@ export class StockComponent implements OnInit, OnDestroy {
       const matchesAttention = !this.attentionOnly || product.status !== 'CORRECT';
       return matchesName && matchesType && matchesStatus && matchesAttention;
     });
+  }
+
+  get filteredSuppliers(): Supplier[] {
+    const nameSearch = this.supplierSearchTerm.trim().toLocaleLowerCase();
+    const productSearch = this.supplierProductFilterTerm.trim().toLocaleLowerCase();
+    const citySearch = this.supplierCityFilterTerm.trim().toLocaleLowerCase();
+    return this.suppliers.filter((supplier) => {
+      const linkedProductIds = this.supplierProductIdsBySupplier.get(supplier.supplierId) ?? new Set<number>();
+      const linkedProducts = this.products.filter((product) => linkedProductIds.has(product.productId));
+      const matchesName = !nameSearch || supplier.name.toLocaleLowerCase().includes(nameSearch);
+      const matchesProduct = !productSearch
+        || linkedProducts.some((product) => product.name.toLocaleLowerCase().includes(productSearch));
+      const matchesCity = !citySearch || supplier.locations.some((location) =>
+        location.locationName.toLocaleLowerCase().includes(citySearch));
+      const matchesStock = this.supplierStockFilter === 'ALL'
+        || linkedProducts.some((product) => this.supplierStockFilter === 'CORRECT'
+          ? product.status === 'CORRECT'
+          : product.status !== 'CORRECT');
+      return matchesName && matchesProduct && matchesCity && matchesStock;
+    });
+  }
+
+  get availableSupplierProducts(): StockProduct[] {
+    const linkedIds = new Set(this.supplierProducts.map((item) => item.productId));
+    const search = this.supplierProductSearchTerm.trim().toLocaleLowerCase();
+    return this.products.filter((product) =>
+      product.active
+      && !linkedIds.has(product.productId)
+      && product.name.toLocaleLowerCase().includes(search));
+  }
+
+  get availableProductSuppliers(): Supplier[] {
+    const linkedIds = new Set(this.productSuppliers.map((item) => item.supplierId));
+    const search = this.supplierLinkSearchTerm.trim().toLocaleLowerCase();
+    return (this.supplierSummary?.suppliers ?? []).filter((supplier) =>
+      supplier.active
+      && !linkedIds.has(supplier.supplierId)
+      && supplier.name.toLocaleLowerCase().includes(search));
+  }
+
+  isSupplierProductSelected(productId: number): boolean {
+    return this.supplierLinkRows.some((row) => row.productId === productId);
+  }
+
+  supplierLocationsText(locations: SupplierProduct['locations'], emptyText = 'Sin localizaciones registradas'): string {
+    return locations.length
+      ? locations.map((location) => location.locationName).join(', ')
+      : emptyText;
+  }
+
+  formatPrice(price: number | null): string {
+    return price === null
+      ? '—'
+      : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(price);
+  }
+
+  clearSupplierFilters(): void {
+    this.supplierSearchTerm = '';
+    this.supplierProductFilterTerm = '';
+    this.supplierCityFilterTerm = '';
+    this.supplierStockFilter = 'ALL';
+  }
+
+  toggleInventoryProductSuppliers(product: StockProduct): void {
+    if (this.inventorySupplierProductId === product.productId) {
+      this.inventorySupplierProductId = null;
+      this.inventoryProductSuppliers = [];
+      this.inventoryProductSuppliersError = '';
+      this.isLoadingInventoryProductSuppliers = false;
+      return;
+    }
+
+    this.inventorySupplierProductId = product.productId;
+    this.inventoryProductSuppliers = [];
+    this.inventoryProductSuppliersError = '';
+    this.isLoadingInventoryProductSuppliers = true;
+    this.supplierService.getProductSuppliers(product.productId).subscribe({
+      next: (suppliers: SupplierProduct[]) => {
+        if (this.inventorySupplierProductId !== product.productId) {
+          return;
+        }
+        this.inventoryProductSuppliers = suppliers;
+        this.isLoadingInventoryProductSuppliers = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        if (this.inventorySupplierProductId !== product.productId) {
+          return;
+        }
+        this.inventoryProductSuppliersError = this.readError(
+          error,
+          'No se han podido cargar los proveedores del producto.'
+        );
+        this.isLoadingInventoryProductSuppliers = false;
+      }
+    });
+  }
+
+  selectSection(section: 'INVENTORY' | 'SUPPLIERS'): void {
+    this.activeSection = section;
+    this.errorMessage = '';
+    this.successMessage = '';
+    if (section === 'SUPPLIERS') {
+      this.loadSuppliers();
+    }
   }
 
   loadStock(): void {
@@ -192,11 +356,14 @@ export class StockComponent implements OnInit, OnDestroy {
     this.selectedProduct = product;
     this.entryQuantity = 1;
     this.loadMovements(product.productId);
+    this.loadProductSuppliers(product.productId);
   }
 
   closeDetails(): void {
     this.selectedProduct = null;
     this.movements = [];
+    this.productSuppliers = [];
+    this.showProductSupplierLink = false;
   }
 
   registerEntry(): void {
@@ -266,6 +433,431 @@ export class StockComponent implements OnInit, OnDestroy {
   logout(): void {
     this.authService.logout();
     this.router.navigate(['/login']);
+  }
+
+  loadSuppliers(): void {
+    this.isLoadingSuppliers = true;
+    this.supplierProductIdsBySupplier = new Map<number, Set<number>>();
+    this.supplierService.getSuppliers().subscribe({
+      next: (summary: SupplierSummary) => {
+        this.supplierSummary = summary;
+        this.suppliers = summary.suppliers;
+        if (this.selectedSupplier) {
+          this.selectedSupplier = this.suppliers.find(
+            (supplier) => supplier.supplierId === this.selectedSupplier?.supplierId
+          ) ?? this.selectedSupplier;
+        }
+        if (summary.suppliers.length === 0) {
+          this.isLoadingSuppliers = false;
+          return;
+        }
+        forkJoin(summary.suppliers.map((supplier) =>
+          this.supplierService.getSupplierProducts(supplier.supplierId)
+        )).subscribe({
+          next: (supplierProducts: SupplierProduct[][]) => {
+            const productIdsBySupplier = new Map<number, Set<number>>();
+            summary.suppliers.forEach((supplier, index) => {
+              productIdsBySupplier.set(
+                supplier.supplierId,
+                new Set(supplierProducts[index].map((product) => product.productId))
+              );
+            });
+            this.supplierProductIdsBySupplier = productIdsBySupplier;
+            this.isLoadingSuppliers = false;
+          },
+          error: (error: HttpErrorResponse) => {
+            this.errorMessage = this.readError(
+              error,
+              'No se han podido cargar los productos asociados a los proveedores.'
+            );
+            this.isLoadingSuppliers = false;
+          }
+        });
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se han podido cargar los proveedores.');
+        this.isLoadingSuppliers = false;
+      }
+    });
+  }
+
+  startCreateSupplier(): void {
+    this.selectedSupplier = null;
+    this.supplierProducts = [];
+    this.editingSupplier = null;
+    this.supplierName = '';
+    this.supplierEmail = '';
+    this.supplierPhone = '';
+    this.supplierContactPerson = '';
+    this.supplierActive = true;
+    this.showSupplierEditor = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+  }
+
+  editSupplier(supplier: Supplier): void {
+    this.editingSupplier = supplier;
+    this.supplierName = supplier.name;
+    this.supplierEmail = supplier.email ?? '';
+    this.supplierPhone = supplier.phone ?? '';
+    this.supplierContactPerson = supplier.contactPerson ?? '';
+    this.supplierActive = supplier.active;
+    this.showSupplierEditor = true;
+    this.errorMessage = '';
+  }
+
+  saveSupplier(): void {
+    if (!this.supplierName.trim()) {
+      this.errorMessage = 'El nombre comercial es obligatorio.';
+      return;
+    }
+    if (this.supplierEmail.trim()
+      && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.supplierEmail.trim())) {
+      this.errorMessage = 'Introduce un correo electrónico válido.';
+      return;
+    }
+    const request: SupplierUpsertRequest = {
+      name: this.supplierName.trim(),
+      email: this.supplierEmail.trim() || null,
+      phone: this.supplierPhone.trim() || null,
+      contactPerson: this.supplierContactPerson.trim() || null,
+      active: this.supplierActive
+    };
+    this.isSavingSupplier = true;
+    this.errorMessage = '';
+    const operation = this.editingSupplier
+      ? this.supplierService.updateSupplier(this.editingSupplier.supplierId, request)
+      : this.supplierService.createSupplier(request);
+    operation.subscribe({
+      next: (supplier: Supplier) => {
+        this.isSavingSupplier = false;
+        this.showSupplierEditor = false;
+        this.successMessage = this.editingSupplier
+          ? 'Proveedor actualizado correctamente.'
+          : 'Proveedor registrado correctamente.';
+        this.editingSupplier = null;
+        this.loadSuppliers();
+        if (supplier.supplierId) {
+          this.openSupplier(supplier);
+        }
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isSavingSupplier = false;
+        this.errorMessage = this.readError(error, 'No se ha podido guardar el proveedor.');
+      }
+    });
+  }
+
+  closeSupplierEditor(): void {
+    this.showSupplierEditor = false;
+    this.editingSupplier = null;
+  }
+
+  openSupplier(supplier: Supplier): void {
+    this.selectedSupplier = supplier;
+    this.showSupplierProductLink = false;
+    this.errorMessage = '';
+    this.loadSupplierDetails(supplier.supplierId);
+  }
+
+  loadSupplierDetails(supplierId: number): void {
+    this.isLoadingSupplierDetails = true;
+    this.supplierService.getSupplier(supplierId).subscribe({
+      next: (supplier: Supplier) => {
+        this.selectedSupplier = supplier;
+        this.isLoadingSupplierDetails = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLoadingSupplierDetails = false;
+        this.errorMessage = this.readError(error, 'No se ha podido cargar la ficha del proveedor.');
+      }
+    });
+    this.supplierService.getSupplierProducts(supplierId).subscribe({
+      next: (products: SupplierProduct[]) => {
+        this.supplierProducts = products;
+        this.isLoadingSupplierProducts = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLoadingSupplierProducts = false;
+        this.errorMessage = this.readError(error, 'No se han podido cargar los productos del proveedor.');
+      }
+    });
+    this.isLoadingSupplierProducts = true;
+  }
+
+  closeSupplierDetails(): void {
+    this.selectedSupplier = null;
+    this.supplierProducts = [];
+    this.showSupplierProductLink = false;
+  }
+
+  addSupplierLocation(): void {
+    if (!this.selectedSupplier || !this.supplierLocationName.trim()) {
+      this.errorMessage = 'Escribe una localización antes de añadirla.';
+      return;
+    }
+    this.isSavingSupplierLocation = true;
+    this.supplierService.addLocation(this.selectedSupplier.supplierId, this.supplierLocationName.trim())
+      .subscribe({
+        next: () => {
+          this.supplierLocationName = '';
+          this.isSavingSupplierLocation = false;
+          this.successMessage = 'Localización añadida correctamente.';
+          this.refreshSupplierDetails();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.isSavingSupplierLocation = false;
+          this.errorMessage = this.readError(error, 'No se ha podido añadir la localización.');
+        }
+      });
+  }
+
+  removeSupplierLocation(locationId: number, locationName: string): void {
+    if (!this.selectedSupplier || !window.confirm(`¿Eliminar la localización «${locationName}»?`)) {
+      return;
+    }
+    this.supplierService.removeLocation(this.selectedSupplier.supplierId, locationId).subscribe({
+      next: () => {
+        this.successMessage = 'Localización eliminada correctamente.';
+        this.refreshSupplierDetails();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido eliminar la localización.');
+      }
+    });
+  }
+
+  openSupplierProductLink(): void {
+    if (!this.selectedSupplier || !this.isAdmin) {
+      return;
+    }
+    this.supplierProductSearchTerm = '';
+    this.supplierLinkRows = [];
+    this.showSupplierProductLink = true;
+  }
+
+  toggleSupplierProduct(product: StockProduct, selected: boolean): void {
+    const existingIndex = this.supplierLinkRows.findIndex((row) => row.productId === product.productId);
+    if (selected && existingIndex < 0) {
+      this.supplierLinkRows = [...this.supplierLinkRows, {
+        productId: product.productId,
+        productName: product.name,
+        productType: product.stockType,
+        unitPrice: 0,
+        supplierReference: ''
+      }];
+    } else if (!selected && existingIndex >= 0) {
+      this.supplierLinkRows = this.supplierLinkRows.filter((row) => row.productId !== product.productId);
+    }
+  }
+
+  handleSupplierProductToggle(product: StockProduct, event: Event): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      this.toggleSupplierProduct(product, target.checked);
+    }
+  }
+
+  saveSupplierProductLinks(): void {
+    if (!this.selectedSupplier || this.supplierLinkRows.length === 0) {
+      this.errorMessage = 'Selecciona al menos un producto.';
+      return;
+    }
+    if (this.supplierLinkRows.some((row) => !Number.isFinite(row.unitPrice) || row.unitPrice < 0)) {
+      this.errorMessage = 'Los precios deben ser números iguales o superiores a cero.';
+      return;
+    }
+    const links: SupplierProductLink[] = this.supplierLinkRows.map((row) => ({
+      productId: row.productId,
+      unitPrice: row.unitPrice,
+      supplierReference: row.supplierReference.trim() || null
+    }));
+    this.isLinkingSupplierProducts = true;
+    this.supplierService.linkProducts(this.selectedSupplier.supplierId, links).subscribe({
+      next: (products: SupplierProduct[]) => {
+        this.supplierProducts = products;
+        this.isLinkingSupplierProducts = false;
+        this.showSupplierProductLink = false;
+        this.successMessage = 'Productos vinculados correctamente.';
+        this.loadSuppliers();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLinkingSupplierProducts = false;
+        this.errorMessage = this.readError(error, 'No se han podido vincular los productos.');
+      }
+    });
+  }
+
+  unlinkSupplierProduct(product: SupplierProduct): void {
+    if (!this.selectedSupplier
+      || !window.confirm(`¿Desvincular «${product.productName}» de este proveedor?`)) {
+      return;
+    }
+    this.supplierService.unlinkProductFromSupplier(this.selectedSupplier.supplierId, product.productId)
+      .subscribe({
+        next: () => {
+          this.successMessage = 'Producto desvinculado correctamente.';
+          this.refreshSupplierDetails();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.errorMessage = this.readError(error, 'No se ha podido desvincular el producto.');
+        }
+      });
+  }
+
+  startEditSupplierPrice(product: SupplierProduct): void {
+    this.supplierPriceProductId = product.productId;
+    this.supplierPrice = product.unitPrice ?? 0;
+    this.supplierPriceReference = product.supplierReference ?? '';
+  }
+
+  saveSupplierPrice(product: SupplierProduct): void {
+    if (!this.selectedSupplier || !Number.isFinite(this.supplierPrice) || this.supplierPrice < 0) {
+      this.errorMessage = 'El precio unitario debe ser un número igual o superior a cero.';
+      return;
+    }
+    const request: SupplierProductUpdate = {
+      unitPrice: this.supplierPrice,
+      supplierReference: this.supplierPriceReference.trim() || null
+    };
+    this.isUpdatingSupplierPrice = true;
+    this.supplierService.updateProductLink(
+      this.selectedSupplier.supplierId,
+      product.productId,
+      request
+    ).subscribe({
+      next: () => {
+        this.isUpdatingSupplierPrice = false;
+        this.supplierPriceProductId = null;
+        this.successMessage = 'Último precio de compra actualizado.';
+        this.refreshSupplierDetails();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isUpdatingSupplierPrice = false;
+        this.errorMessage = this.readError(error, 'No se ha podido actualizar el precio.');
+      }
+    });
+  }
+
+  openProductSupplierLink(): void {
+    if (!this.selectedProduct || !this.isAdmin) {
+      return;
+    }
+    if (!this.supplierSummary) {
+      this.supplierService.getSuppliers().subscribe({
+        next: (summary: SupplierSummary) => {
+          this.supplierSummary = summary;
+          this.suppliers = summary.suppliers;
+          this.supplierLinkSearchTerm = '';
+          this.selectedProductSupplierId = null;
+          this.productSupplierUnitPrice = 0;
+          this.productSupplierReference = '';
+          this.showProductSupplierLink = true;
+        },
+        error: (error: HttpErrorResponse) => {
+          this.errorMessage = this.readError(error, 'No se han podido cargar los proveedores.');
+        }
+      });
+      return;
+    }
+    this.showProductSupplierLink = true;
+    this.supplierLinkSearchTerm = '';
+    this.selectedProductSupplierId = null;
+    this.productSupplierUnitPrice = 0;
+    this.productSupplierReference = '';
+    this.selectedProductSupplierId = null;
+    this.productSupplierUnitPrice = 0;
+    this.productSupplierReference = '';
+  }
+
+  linkSupplierToProduct(): void {
+    if (!this.selectedProduct || !this.selectedProductSupplierId
+      || !Number.isFinite(this.productSupplierUnitPrice) || this.productSupplierUnitPrice < 0) {
+      this.errorMessage = 'Selecciona un proveedor e indica un precio igual o superior a cero.';
+      return;
+    }
+    const request: ProductSupplierLink = {
+      supplierId: this.selectedProductSupplierId,
+      unitPrice: this.productSupplierUnitPrice,
+      supplierReference: this.productSupplierReference.trim() || null
+    };
+    const productId = this.selectedProduct.productId;
+    this.isLinkingProductSupplier = true;
+    this.supplierService.linkSupplier(productId, request).subscribe({
+      next: () => {
+        this.isLinkingProductSupplier = false;
+        this.showProductSupplierLink = false;
+        this.successMessage = 'Proveedor vinculado correctamente.';
+        this.loadProductSuppliers(productId);
+        this.loadSuppliers();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLinkingProductSupplier = false;
+        this.errorMessage = this.readError(error, 'No se ha podido vincular el proveedor.');
+      }
+    });
+  }
+
+  unlinkProductSupplier(supplier: SupplierProduct): void {
+    if (!this.selectedProduct
+      || !window.confirm(`¿Desvincular «${supplier.supplierName}» de este producto?`)) {
+      return;
+    }
+    const productId = this.selectedProduct.productId;
+    this.supplierService.unlinkSupplierFromProduct(productId, supplier.supplierId)
+      .subscribe({
+        next: () => {
+          this.successMessage = 'Proveedor desvinculado correctamente.';
+          this.loadProductSuppliers(productId);
+          this.loadSuppliers();
+        },
+        error: (error: HttpErrorResponse) => {
+          this.errorMessage = this.readError(error, 'No se ha podido desvincular el proveedor.');
+        }
+      });
+  }
+
+  openSupplierFromProduct(supplierId: number): void {
+    this.selectSection('SUPPLIERS');
+    this.supplierService.getSupplier(supplierId).subscribe({
+      next: (supplier: Supplier) => {
+        this.openSupplier(supplier);
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se ha podido cargar la ficha del proveedor.');
+      }
+    });
+  }
+
+  cancelProductSupplierLink(): void {
+    this.showProductSupplierLink = false;
+    this.selectedProductSupplierId = null;
+  }
+
+  cancelSupplierProductLink(): void {
+    this.showSupplierProductLink = false;
+    this.supplierLinkRows = [];
+  }
+
+  private loadProductSuppliers(productId: number): void {
+    this.isLoadingProductSuppliers = true;
+    this.supplierService.getProductSuppliers(productId).subscribe({
+      next: (suppliers: SupplierProduct[]) => {
+        this.productSuppliers = suppliers;
+        this.isLoadingProductSuppliers = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.errorMessage = this.readError(error, 'No se han podido cargar los proveedores del producto.');
+        this.isLoadingProductSuppliers = false;
+      }
+    });
+  }
+
+  private refreshSupplierDetails(): void {
+    if (this.selectedSupplier) {
+      this.loadSupplierDetails(this.selectedSupplier.supplierId);
+      this.loadSuppliers();
+    }
   }
 
   private loadServiceSubcategories(): void {

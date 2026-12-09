@@ -7,6 +7,10 @@ import com.campusdual.cd2026mnd1g1.model.exception.RequestConflictException;
 import com.campusdual.cd2026mnd1g1.model.exception.StockInsufficientException;
 import com.campusdual.cd2026mnd1g1.model.exception.StockProductNotFoundException;
 import com.campusdual.cd2026mnd1g1.model.exception.CabinNotFoundException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierConflictException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierLinkNotFoundException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierLocationNotFoundException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -66,6 +70,17 @@ public class RestExceptionHandler {
     @ExceptionHandler(CabinNotFoundException.class)
     public ResponseEntity<Map<String, Object>> handleCabinNotFound(CabinNotFoundException exception) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler({SupplierNotFoundException.class, SupplierLocationNotFoundException.class,
+            SupplierLinkNotFoundException.class})
+    public ResponseEntity<Map<String, Object>> handleSupplierNotFound(RuntimeException exception) {
+        return buildErrorResponse(HttpStatus.NOT_FOUND, exception.getMessage());
+    }
+
+    @ExceptionHandler(SupplierConflictException.class)
+    public ResponseEntity<Map<String, Object>> handleSupplierConflict(SupplierConflictException exception) {
+        return buildErrorResponse(HttpStatus.CONFLICT, exception.getMessage());
     }
 
     /**

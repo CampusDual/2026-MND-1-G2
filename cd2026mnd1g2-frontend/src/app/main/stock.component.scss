@@ -68,6 +68,7 @@ tbody tr:last-child td { border: 0; }
 .summary-card.soon strong { color: #9a6500; }
 .summary-card.reorder strong { color: #b13d46; }
 .filters { padding: 16px; border: 1px solid #dce9ed; border-radius: 15px; background: #fff; box-shadow: 0 7px 20px rgba(22,75,104,.04); }
+.supplier-filters { grid-template-columns: repeat(4, 1fr) auto; }
 .filters label { color: #315568; }
 .filters input:not([type=checkbox]), .filters select, .form-grid input, .form-grid select, .form-grid textarea, .entry-form input { min-height: 42px; border-color: #d7e6eb; border-radius: 9px; background: #fbfdfe; }
 .filters select, .form-grid select { padding-right: 30px; }

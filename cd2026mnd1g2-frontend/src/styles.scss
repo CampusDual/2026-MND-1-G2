@@ -194,3 +194,65 @@ textarea {
     transition-duration: .01ms !important;
   }
 }
+
+.stock-page .stock-tabs { display: flex; gap: 6px; margin-bottom: 24px; border-bottom: 1px solid #d5e4e9; }
+.stock-page .stock-tabs button { padding: 11px 16px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: #607986; font: inherit; font-weight: 800; cursor: pointer; }
+.stock-page .stock-tabs button:hover, .stock-page .stock-tabs button.active { color: #164b68; }
+.stock-page .stock-tabs button.active { border-bottom-color: #167f9f; }
+.stock-page .supplier-associations { margin-top: 24px; padding-top: 20px; border-top: 1px solid #e6eff2; }
+.stock-page .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.stock-page .section-heading h3 { margin: 0; color: #164b68; font-size: 1rem; }
+.stock-page .section-heading p { margin: 5px 0 0; color: #607986; font-size: .88rem; }
+.stock-page .association-list { display: grid; gap: 8px; }
+.stock-page .association-row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(180px, 1.4fr) auto; align-items: center; gap: 14px; padding: 12px; border: 1px solid #e2edf0; border-radius: 10px; background: #fbfdfe; }
+.stock-page .association-row > div { display: grid; gap: 4px; min-width: 0; }
+.stock-page .association-row strong { color: #315568; }
+.stock-page .association-row small { overflow-wrap: anywhere; color: #718793; line-height: 1.4; }
+.stock-page .text-button { padding: 5px 8px; border: 0; background: transparent; color: #167f9f; font: inherit; font-size: .84rem; font-weight: 800; cursor: pointer; }
+.stock-page .text-button:hover { color: #164b68; text-decoration: underline; }
+.stock-page .danger-text { color: #a22e38; }
+.stock-page .link-panel { border: 1px solid #cfe2e8; }
+.stock-page .link-panel > .search-field, .stock-page .link-select { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; color: #315568; font-size: .88rem; font-weight: 700; }
+.stock-page .link-panel input:not([type=checkbox]), .stock-page .link-panel select, .stock-page .inline-price, .stock-page .inline-reference { box-sizing: border-box; min-height: 40px; padding: 9px 10px; border: 1px solid #d7e6eb; border-radius: 8px; background: #fbfdfe; color: #17324d; font: inherit; }
+.stock-page .link-panel input:not([type=checkbox]), .stock-page .link-panel select { width: 100%; }
+.stock-page .link-fields { margin: 14px 0; }
+.stock-page .association-row .inline-price, .stock-page .association-row .inline-reference { width: 140px; min-height: 34px; padding: 6px 8px; }
+.stock-page .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 6px; }
+.stock-page .supplier-contact-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stock-page .supplier-contact-grid > div { display: grid; gap: 5px; padding: 13px; border-radius: 10px; background: #f5fafb; }
+.stock-page .supplier-contact-grid span { color: #718793; font-size: .8rem; font-weight: 700; }
+.stock-page .supplier-contact-grid strong { color: #315568; overflow-wrap: anywhere; }
+.stock-page .location-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.stock-page .location-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #d5e7eb; border-radius: 999px; background: #f5fafb; color: #315568; font-size: .85rem; }
+.stock-page .location-chip button { padding: 0 2px; border: 0; background: transparent; color: #a22e38; font-size: 1.1rem; cursor: pointer; }
+.stock-page .location-form { display: flex; align-items: flex-end; gap: 10px; margin-top: 14px; }
+.stock-page .location-form label { display: grid; flex: 1; gap: 6px; color: #315568; font-size: .88rem; font-weight: 700; }
+.stock-page .location-form input { box-sizing: border-box; width: 100%; min-height: 42px; padding: 9px 10px; border: 1px solid #d7e6eb; border-radius: 9px; background: #fbfdfe; font: inherit; }
+.stock-page .active-toggle { flex-direction: row !important; align-items: center; }
+.stock-page .active-toggle input { width: 17px; height: 17px; accent-color: #167f9f; }
+.stock-page .product-picker { display: grid; max-height: 220px; overflow-y: auto; margin: 12px 0; border: 1px solid #e2edf0; border-radius: 9px; }
+.stock-page .picker-option { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #edf3f5; color: #315568; cursor: pointer; }
+.stock-page .picker-option:last-child { border-bottom: 0; }
+.stock-page .picker-option input { width: 17px; height: 17px; accent-color: #167f9f; }
+.stock-page .selected-link-list { display: grid; gap: 10px; }
+.stock-page .selected-link-row { display: grid; grid-template-columns: minmax(130px, 1fr) repeat(2, minmax(150px, 1fr)); align-items: end; gap: 12px; padding: 12px; border: 1px solid #e2edf0; border-radius: 9px; }
+.stock-page .selected-link-row > strong { padding-bottom: 10px; color: #315568; }
+.stock-page .selected-link-row label { display: grid; gap: 5px; color: #607986; font-size: .8rem; font-weight: 700; }
+.stock-page .selected-link-row input { width: 100%; }
+.stock-page .supplier-table { margin-top: 18px; }
+.stock-page .supplier-table table { min-width: 980px; }
+.stock-page .inactive-label { display: block; margin-top: 3px; color: #a22e38; font-size: .75rem; }
+@media (max-width: 860px) {
+  .stock-page .supplier-contact-grid { grid-template-columns: 1fr; }
+  .stock-page .selected-link-row { grid-template-columns: 1fr 1fr; }
+  .stock-page .selected-link-row > strong { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .stock-page .stock-tabs { margin-bottom: 18px; }
+  .stock-page .stock-tabs button { flex: 1; padding-inline: 8px; }
+  .stock-page .section-heading, .stock-page .location-form { align-items: stretch; flex-direction: column; }
+  .stock-page .association-row { grid-template-columns: 1fr; align-items: start; gap: 8px; }
+  .stock-page .row-actions { justify-content: flex-start; }
+  .stock-page .selected-link-row { grid-template-columns: 1fr; }
+  .stock-page .selected-link-row > strong { grid-column: auto; }
+}
