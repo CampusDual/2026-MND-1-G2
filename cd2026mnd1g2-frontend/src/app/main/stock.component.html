@@ -69,7 +69,7 @@
       </label>
     </section>
 
-    @if (showEditor) {
+    <ng-template #productEditor>
       <section class="panel editor-panel">
         <div class="panel-heading">
           <div>
@@ -78,7 +78,7 @@
           </div>
           <button type="button" class="close-button" (click)="closeEditor()" aria-label="Cerrar">×</button>
         </div>
-        <form (ngSubmit)="saveProduct()">
+        <form class="product-form" (ngSubmit)="saveProduct()">
           <div class="form-grid">
             <label>
               <span>Nombre</span>
@@ -128,158 +128,10 @@
           </div>
         </form>
       </section>
-    }
+    </ng-template>
 
-    @if (selectedProduct) {
-      <section class="panel detail-panel">
-        <div class="panel-heading">
-          <div>
-            <span class="eyebrow">{{ typeLabel(selectedProduct.stockType) }}</span>
-            <h2>{{ selectedProduct.name }}</h2>
-            @if (selectedProduct.description) { <p>{{ selectedProduct.description }}</p> }
-          </div>
-          <div class="detail-actions">
-            @if (isAdmin) {
-              <button type="button" class="secondary-button" (click)="editProduct(selectedProduct)">Editar</button>
-            }
-            <button type="button" class="close-button" (click)="closeDetails()" aria-label="Cerrar">×</button>
-          </div>
-        </div>
-
-        <div class="detail-grid">
-          @if (isAdmin) {
-            <div>
-              <h3>Registrar entrada de stock</h3>
-              <p>Las unidades se añadirán al almacén; la operación quedará en el historial.</p>
-              <form class="entry-form" (ngSubmit)="registerEntry()">
-                <label>
-                  <span>Unidades recibidas</span>
-                  <input type="number" name="entryQuantity" [(ngModel)]="entryQuantity" min="1" step="1" required>
-                </label>
-                <button type="submit" class="primary-button" [disabled]="isRegisteringEntry">
-                  {{ isRegisteringEntry ? 'Registrando...' : 'Registrar entrada' }}
-                </button>
-              </form>
-            </div>
-          }
-          <div>
-            <h3>Historial de movimientos</h3>
-            @if (movements.length === 0) {
-              <p class="empty">Todavía no hay movimientos registrados.</p>
-            } @else {
-              <div class="movement-list">
-                @for (movement of movements; track movement.movementId) {
-                  <article class="movement-row">
-                    <div class="movement-title">
-                      <strong>{{ movementLabel(movement.movementType) }}</strong>
-                      <span>{{ movement.quantity }} uds.</span>
-                    </div>
-                    <small>{{ movement.createdAt | date:'short' }} · {{ movement.actorUsername }}</small>
-                    <small>
-                      Antes {{ movement.previousWarehouse }} almacén / {{ movement.previousLaundry }} lavandería /
-                      {{ movement.previousTotal }} total
-                    </small>
-                    <small>
-                      Después {{ movement.nextWarehouse }} almacén / {{ movement.nextLaundry }} lavandería /
-                      {{ movement.nextTotal }} total
-                    </small>
-                    @if (movement.reason) { <small>Motivo: {{ movement.reason }}</small> }
-                  </article>
-                }
-              </div>
-            }
-          </div>
-        </div>
-
-        <section class="supplier-associations">
-          <div class="section-heading">
-            <div>
-              <h3>Proveedores asociados</h3>
-              <p>Precios unitarios registrados para este producto.</p>
-            </div>
-            @if (isAdmin) {
-              <button type="button" class="primary-button" (click)="openProductSupplierLink()">
-                + Añadir proveedor
-              </button>
-            }
-          </div>
-          @if (isLoadingProductSuppliers) {
-            <p class="loading">Cargando proveedores asociados...</p>
-          } @else if (productSuppliers.length === 0) {
-            <p class="empty">Este producto todavía no tiene proveedores asociados.</p>
-          } @else {
-            <div class="association-list">
-              @for (supplier of productSuppliers; track supplier.supplierId) {
-                <article class="association-row">
-                  <div>
-                    <strong>{{ supplier.supplierName }}</strong>
-                    <small>{{ supplier.contactPerson || 'Sin persona de contacto' }}</small>
-                  </div>
-                  <div>
-                    <strong>{{ formatPrice(supplier.unitPrice) }}</strong>
-                    <small>{{ supplierLocationsText(supplier.locations) }}</small>
-                  </div>
-                  <div class="row-actions">
-                    <button type="button" class="text-button"
-                      (click)="openSupplierFromProduct(supplier.supplierId)">Ver proveedor</button>
-                    @if (isAdmin) {
-                      <button type="button" class="text-button danger-text"
-                        (click)="unlinkProductSupplier(supplier)">Desvincular</button>
-                    }
-                  </div>
-                </article>
-              }
-            </div>
-          }
-        </section>
-
-        @if (showProductSupplierLink && isAdmin) {
-          <section class="panel link-panel" aria-label="Añadir proveedor al producto">
-            <div class="panel-heading">
-              <div>
-                <h3>Vincular proveedor</h3>
-                <p>Selecciona un proveedor registrado e indica el último precio unitario.</p>
-              </div>
-              <button type="button" class="close-button" aria-label="Cerrar"
-                (click)="cancelProductSupplierLink()">×</button>
-            </div>
-            <label class="search-field">
-              <span>Buscar proveedor</span>
-              <input type="search" [(ngModel)]="supplierLinkSearchTerm" placeholder="Nombre del proveedor">
-            </label>
-            <label class="link-select">
-              <span>Proveedor</span>
-              <select name="selectedSupplier" [(ngModel)]="selectedProductSupplierId" required>
-                <option [ngValue]="null">Selecciona un proveedor</option>
-                @for (supplier of availableProductSuppliers; track supplier.supplierId) {
-                  <option [ngValue]="supplier.supplierId">{{ supplier.name }}</option>
-                }
-              </select>
-            </label>
-            @if (availableProductSuppliers.length === 0) {
-              <p class="empty">No hay proveedores disponibles que coincidan con la búsqueda.</p>
-            }
-            <div class="form-grid link-fields">
-              <label>
-                <span>Último precio unitario (€)</span>
-                <input type="number" name="productSupplierPrice" [(ngModel)]="productSupplierUnitPrice"
-                  min="0" step="0.01" required>
-              </label>
-              <label>
-                <span>Referencia del proveedor (opcional)</span>
-                <input name="productSupplierReference" [(ngModel)]="productSupplierReference" maxlength="120">
-              </label>
-            </div>
-            <div class="form-actions">
-              <button type="button" class="secondary-button" (click)="cancelProductSupplierLink()">Cancelar</button>
-              <button type="button" class="primary-button" [disabled]="isLinkingProductSupplier"
-                (click)="linkSupplierToProduct()">
-                {{ isLinkingProductSupplier ? 'Vinculando...' : 'Confirmar vínculo' }}
-              </button>
-            </div>
-          </section>
-        }
-      </section>
+    @if (showEditor && !editingProduct) {
+      <ng-container *ngTemplateOutlet="productEditor"></ng-container>
     }
 
     @if (isLoading) { <p class="loading">Cargando stock...</p> }
@@ -303,7 +155,9 @@
             @for (product of filteredProducts; track product.productId) {
               <tr>
                 <td>
-                  <button type="button" class="product-link" (click)="openDetails(product)">
+                  <button type="button" class="product-link"
+                    [attr.aria-expanded]="selectedProduct?.productId === product.productId"
+                    (click)="openDetails(product)">
                     {{ product.name }}
                   </button>
                 </td>
@@ -331,6 +185,166 @@
                   }
                 </td>
               </tr>
+              @if (selectedProduct?.productId === product.productId
+                || (showEditor && editingProduct?.productId === product.productId)) {
+                <tr class="product-expansion-row">
+                  <td colspan="8" class="product-expansion-cell">
+                    @if (showEditor && editingProduct?.productId === product.productId) {
+                      <ng-container *ngTemplateOutlet="productEditor"></ng-container>
+                    } @else {
+                      <section class="panel detail-panel">
+                        <div class="panel-heading">
+                          <div>
+                            <span class="eyebrow">{{ typeLabel(product.stockType) }}</span>
+                            <h2>{{ product.name }}</h2>
+                            @if (product.description) { <p>{{ product.description }}</p> }
+                          </div>
+                          <div class="detail-actions">
+                            @if (isAdmin) {
+                              <button type="button" class="secondary-button" (click)="editProduct(product)">Editar</button>
+                            }
+                            <button type="button" class="close-button" (click)="closeDetails()" aria-label="Cerrar">×</button>
+                          </div>
+                        </div>
+
+                        <div class="detail-grid">
+                          @if (isAdmin) {
+                            <div>
+                              <h3>Registrar entrada de stock</h3>
+                              <p>Las unidades se añadirán al almacén; la operación quedará en el historial.</p>
+                              <form class="entry-form" (ngSubmit)="registerEntry()">
+                                <label>
+                                  <span>Unidades recibidas</span>
+                                  <input type="number" name="entryQuantity" [(ngModel)]="entryQuantity" min="1" step="1" required>
+                                </label>
+                                <button type="submit" class="primary-button" [disabled]="isRegisteringEntry">
+                                  {{ isRegisteringEntry ? 'Registrando...' : 'Registrar entrada' }}
+                                </button>
+                              </form>
+                            </div>
+                          }
+                          <div>
+                            <h3>Historial de movimientos</h3>
+                            @if (movements.length === 0) {
+                              <p class="empty">Todavía no hay movimientos registrados.</p>
+                            } @else {
+                              <div class="movement-list">
+                                @for (movement of movements; track movement.movementId) {
+                                  <article class="movement-row">
+                                    <div class="movement-title">
+                                      <strong>{{ movementLabel(movement.movementType) }}</strong>
+                                      <span>{{ movement.quantity }} uds.</span>
+                                    </div>
+                                    <small>{{ movement.createdAt | date:'short' }} · {{ movement.actorUsername }}</small>
+                                    <small>
+                                      Antes {{ movement.previousWarehouse }} almacén / {{ movement.previousLaundry }} lavandería /
+                                      {{ movement.previousTotal }} total
+                                    </small>
+                                    <small>
+                                      Después {{ movement.nextWarehouse }} almacén / {{ movement.nextLaundry }} lavandería /
+                                      {{ movement.nextTotal }} total
+                                    </small>
+                                    @if (movement.reason) { <small>Motivo: {{ movement.reason }}</small> }
+                                  </article>
+                                }
+                              </div>
+                            }
+                          </div>
+                        </div>
+
+                        <section class="supplier-associations">
+                          <div class="section-heading">
+                            <div>
+                              <h3>Proveedores asociados</h3>
+                              <p>Precios unitarios registrados para este producto.</p>
+                            </div>
+                            @if (isAdmin) {
+                              <button type="button" class="primary-button" (click)="openProductSupplierLink()">
+                                + Añadir proveedor
+                              </button>
+                            }
+                          </div>
+                          @if (isLoadingProductSuppliers) {
+                            <p class="loading">Cargando proveedores asociados...</p>
+                          } @else if (productSuppliers.length === 0) {
+                            <p class="empty">Este producto todavía no tiene proveedores asociados.</p>
+                          } @else {
+                            <div class="association-list">
+                              @for (supplier of productSuppliers; track supplier.supplierId) {
+                                <article class="association-row">
+                                  <div>
+                                    <strong>{{ supplier.supplierName }}</strong>
+                                    <small>{{ supplier.contactPerson || 'Sin persona de contacto' }}</small>
+                                  </div>
+                                  <div>
+                                    <strong>{{ formatPrice(supplier.unitPrice) }}</strong>
+                                    <small>{{ supplierLocationsText(supplier.locations) }}</small>
+                                  </div>
+                                  <div class="row-actions">
+                                    <button type="button" class="text-button"
+                                      (click)="openSupplierFromProduct(supplier.supplierId)">Ver proveedor</button>
+                                    @if (isAdmin) {
+                                      <button type="button" class="text-button danger-text"
+                                        (click)="unlinkProductSupplier(supplier)">Desvincular</button>
+                                    }
+                                  </div>
+                                </article>
+                              }
+                            </div>
+                          }
+                        </section>
+
+                        @if (showProductSupplierLink && isAdmin) {
+                          <section class="panel link-panel" aria-label="Añadir proveedor al producto">
+                            <div class="panel-heading">
+                              <div>
+                                <h3>Vincular proveedor</h3>
+                                <p>Selecciona un proveedor registrado e indica el último precio unitario.</p>
+                              </div>
+                              <button type="button" class="close-button" aria-label="Cerrar"
+                                (click)="cancelProductSupplierLink()">×</button>
+                            </div>
+                            <label class="search-field">
+                              <span>Buscar proveedor</span>
+                              <input type="search" [(ngModel)]="supplierLinkSearchTerm" placeholder="Nombre del proveedor">
+                            </label>
+                            <label class="link-select">
+                              <span>Proveedor</span>
+                              <select name="selectedSupplier" [(ngModel)]="selectedProductSupplierId" required>
+                                <option [ngValue]="null">Selecciona un proveedor</option>
+                                @for (supplier of availableProductSuppliers; track supplier.supplierId) {
+                                  <option [ngValue]="supplier.supplierId">{{ supplier.name }}</option>
+                                }
+                              </select>
+                            </label>
+                            @if (availableProductSuppliers.length === 0) {
+                              <p class="empty">No hay proveedores disponibles que coincidan con la búsqueda.</p>
+                            }
+                            <div class="form-grid link-fields">
+                              <label>
+                                <span>Último precio unitario (€)</span>
+                                <input type="number" name="productSupplierPrice" [(ngModel)]="productSupplierUnitPrice"
+                                  min="0" step="0.01" required>
+                              </label>
+                              <label>
+                                <span>Referencia del proveedor (opcional)</span>
+                                <input name="productSupplierReference" [(ngModel)]="productSupplierReference" maxlength="120">
+                              </label>
+                            </div>
+                            <div class="form-actions">
+                              <button type="button" class="secondary-button" (click)="cancelProductSupplierLink()">Cancelar</button>
+                              <button type="button" class="primary-button" [disabled]="isLinkingProductSupplier"
+                                (click)="linkSupplierToProduct()">
+                                {{ isLinkingProductSupplier ? 'Vinculando...' : 'Confirmar vínculo' }}
+                              </button>
+                            </div>
+                          </section>
+                        }
+                      </section>
+                    }
+                  </td>
+                </tr>
+              }
               @if (inventorySupplierProductId === product.productId) {
                 <tr>
                   <td colspan="8">

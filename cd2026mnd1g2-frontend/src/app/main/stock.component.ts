@@ -353,6 +353,10 @@ export class StockComponent implements OnInit, OnDestroy {
   }
 
   openDetails(product: StockProduct): void {
+    if (this.editingProduct && this.editingProduct.productId !== product.productId) {
+      this.showEditor = false;
+      this.editingProduct = null;
+    }
     this.selectedProduct = product;
     this.entryQuantity = 1;
     this.loadMovements(product.productId);
