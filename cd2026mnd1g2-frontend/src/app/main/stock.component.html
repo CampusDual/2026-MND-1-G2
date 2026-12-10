@@ -687,9 +687,92 @@
                   <td>{{ supplierLocationsText(supplier.locations, '—') }}</td>
                   <td>{{ supplier.productCount }}</td>
                   <td>
-                    <button type="button" class="text-button" (click)="openSupplier(supplier)">Ver ficha</button>
+                    <button type="button" class="text-button" (click)="toggleSupplierOrder(supplier)">
+                      {{ expandedOrderSupplierId === supplier.supplierId ? 'Cerrar pedido' : 'Ver pedido' }}
+                    </button>
                   </td>
                 </tr>
+                @if (expandedOrderSupplierId === supplier.supplierId) {
+                  <tr class="supplier-order-expansion">
+                    <td colspan="7">
+                      @if (isAdmin) {
+                        <section class="supplier-order-panel">
+                          <div class="section-heading">
+                            <div>
+                              <h3>Pedido para {{ supplier.name }}</h3>
+                              <p>Productos activos con stock inferior al mínimo y vinculados a este proveedor.</p>
+                            </div>
+                          </div>
+                          @if (isLoadingSupplierOrders) {
+                            <p class="loading">Cargando necesidades y pedidos...</p>
+                          } @else if (supplierNeedsFor(supplier.supplierId).length === 0) {
+                            @if (supplierNeedsAlreadyOrderedFor(supplier.supplierId).length > 0) {
+                              <p class="message error-message" role="status">
+                                No hay productos pendientes de reposición: todos los productos con necesidad ya tienen un pedido activo.
+                              </p>
+                            } @else {
+                              <p class="empty">No hay productos pendientes de reposición</p>
+                            }
+                          } @else {
+                            @if (supplierNeedsAlreadyOrderedFor(supplier.supplierId).length > 0) {
+                              <p class="message error-message" role="status">
+                                {{ supplierNeedsAlreadyOrderedFor(supplier.supplierId).length }}
+                                producto(s) con pedido activo se han excluido de esta lista.
+                              </p>
+                            }
+                            <div class="table-wrapper supplier-needs-table">
+                              <table>
+                                <thead><tr><th>Producto</th><th>Unidades a pedir</th></tr></thead>
+                                <tbody>
+                                  @for (need of supplierNeedsFor(supplier.supplierId); track need.productId) {
+                                    <tr>
+                                      <td>{{ need.productName }}</td>
+                                      <td>
+                                        <input type="number" min="1" step="1"
+                                          [name]="'supplier-order-quantity-' + supplier.supplierId + '-' + need.productId"
+                                          [(ngModel)]="supplierOrderQuantityByProductId[need.productId]"
+                                          [attr.aria-label]="'Cantidad de ' + need.productName">
+                                      </td>
+                                    </tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                            <p class="help">Los productos con un pedido activo no se pueden volver a incluir hasta cerrar ese pedido.</p>
+                            <div class="form-actions">
+                              <button type="button" class="primary-button"
+                                [disabled]="isCreatingSupplierOrder || !hasAvailableSupplierNeeds(supplier.supplierId)"
+                                (click)="createSupplierOrder(supplier.supplierId)">
+                                {{ isCreatingSupplierOrder ? 'Creando pedido...' : 'REALIZAR PEDIDO' }}
+                              </button>
+                            </div>
+                          }
+
+                          <section class="supplier-account-panel">
+                            <h3>Acceso del proveedor</h3>
+                            <p class="help">Asigna o restablece credenciales y entrégalas al proveedor por un canal seguro.</p>
+                            <form class="supplier-account-form" (ngSubmit)="provisionSupplierAccount(supplier.supplierId)">
+                              <label>Usuario
+                                <input [name]="'supplier-account-username-' + supplier.supplierId"
+                                  [(ngModel)]="supplierOrderUsername" maxlength="80" required>
+                              </label>
+                              <label>Contraseña inicial
+                                <input type="password" [name]="'supplier-account-password-' + supplier.supplierId"
+                                  [(ngModel)]="supplierOrderPassword" minlength="8" maxlength="120" required>
+                              </label>
+                              <button type="submit" class="secondary-button"
+                                [disabled]="isProvisioningSupplierAccount">
+                                {{ isProvisioningSupplierAccount ? 'Guardando...' : 'Guardar acceso' }}
+                              </button>
+                            </form>
+                          </section>
+                        </section>
+                      } @else {
+                        <p class="help">La creación y gestión de pedidos está disponible para administración.</p>
+                      }
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -699,6 +782,68 @@
               : 'Todavía no hay proveedores registrados.' }}</p>
           }
         </div>
+      }
+
+      @if (isAdmin) {
+        <section class="supplier-orders-section">
+          <div class="panel-heading">
+            <div>
+              <span class="eyebrow">Reposición</span>
+              <h2>PEDIDOS REALIZADOS</h2>
+              <p>Órdenes persistidas con su proveedor y detalle de productos.</p>
+            </div>
+          </div>
+          @if (isLoadingSupplierOrders) {
+            <p class="loading">Cargando pedidos...</p>
+          } @else if (supplierOrders.length === 0) {
+            <p class="empty">Todavía no hay pedidos registrados.</p>
+          } @else {
+            <div class="table-wrapper">
+              <table>
+                <thead>
+                  <tr><th>Pedido</th><th>Proveedor</th><th>Fecha y hora</th><th>Estado</th><th>Acciones</th></tr>
+                </thead>
+                <tbody>
+                  @for (order of supplierOrders; track order.orderId) {
+                    <tr>
+                      <td>#{{ order.orderId }}</td>
+                      <td>{{ order.supplierName }}</td>
+                      <td>{{ order.creationDate | date:'short' }}</td>
+                      <td>
+                        <span class="supplier-order-status" [ngClass]="supplierOrderStatusClass(order.status)">
+                          {{ order.status }}
+                        </span>
+                      </td>
+                      <td>
+                        <button type="button" class="text-button" (click)="toggleSupplierOrderDetails(order.orderId)">
+                          {{ selectedSupplierOrderId === order.orderId ? 'Cerrar detalle' : 'Ver detalle' }}
+                        </button>
+                      </td>
+                    </tr>
+                    @if (selectedSupplierOrderId === order.orderId) {
+                      <tr class="supplier-order-expansion">
+                        <td colspan="5">
+                          <h3>Pedido #{{ order.orderId }} · {{ order.supplierName }}</h3>
+                          <p>Creado {{ order.creationDate | date:'medium' }} · Estado: {{ order.status }}</p>
+                          <div class="table-wrapper">
+                            <table>
+                              <thead><tr><th>Producto</th><th>Cantidad</th></tr></thead>
+                              <tbody>
+                                @for (line of order.lines; track line.productId) {
+                                  <tr><td>{{ line.productName }}</td><td>{{ line.quantity }}</td></tr>
+                                }
+                              </tbody>
+                            </table>
+                          </div>
+                        </td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
       }
     }
   </section>

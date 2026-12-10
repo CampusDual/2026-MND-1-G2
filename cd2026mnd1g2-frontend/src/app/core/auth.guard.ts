@@ -26,7 +26,10 @@ export const adminGuard: CanActivateFn = () => {
     return true;
   }
 
-  return router.createUrlTree([authService.hasRole('ROLE_WORKER') ? '/workers' : '/login']);
+  return router.createUrlTree([
+    authService.hasRole('ROLE_PROVIDER') ? '/supplier-orders'
+      : authService.hasRole('ROLE_WORKER') ? '/workers' : '/login'
+  ]);
 };
 
 export const workerGuard: CanActivateFn = () => {
@@ -39,6 +42,20 @@ export const workerGuard: CanActivateFn = () => {
   }
 
   return router.createUrlTree(['/login']);
+};
+
+export const supplierOrdersGuard: CanActivateFn = () => {
+  const authService: AuthService = inject(AuthService);
+  const router: Router = inject(Router);
+
+  if (authService.isAuthenticated()
+    && authService.hasRole('ROLE_PROVIDER')) {
+    return true;
+  }
+  return router.createUrlTree([
+    authService.hasRole('ROLE_ADMIN') ? '/stock'
+      : authService.hasRole('ROLE_WORKER') ? '/workers' : '/login'
+  ]);
 };
 
 export const housekeepingGuard: CanActivateFn = () => {

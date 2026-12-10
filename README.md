@@ -4,6 +4,10 @@
 
 Plan aprobado el 30-11-2026: reutilizar `USERS`, `WORKERS`, `SERVICE_REQUESTS.WORKER_ID`, `ROLES` y `USER_ROLES`; asignar tareas desde un panel protegido por `ROLE_ADMIN`; conservar las acciones de trabajadores eliminando únicamente la autoasignación; y sustituir el polling de stock por eventos SSE emitidos tras confirmar la transacción. No se han añadido tablas.
 
+Plan aplicado (funcionalidad de órdenes a proveedores, aprobado por el usuario): (1) persistir cuentas vinculadas a proveedores, órdenes y líneas mediante `V23`; (2) reutilizar autenticación existente y BCrypt, crear cuentas solo desde administración y limitar el acceso de proveedor a sus propias órdenes; (3) mantener necesidades y pedidos conectados al backend y documentar el contrato OpenAPI; (4) añadir pruebas de contrato frontend y pasos de validación. Cada orden tiene un proveedor, comienza en `Enviado` con fecha y hora automáticas, solo admite cantidades enteras positivas y productos vinculados a ese proveedor. Un producto no puede estar en más de una orden activa. El proveedor solo modifica estado y fecha de entrega de sus órdenes hasta que se reciben o cancelan. La recepción no cambia automáticamente el inventario.
+
+Plan aplicado (pase de cierre aprobado): integrar creación, provisión de cuentas y consulta de pedidos en la pestaña **Stock > Proveedores** existente; conservar **Mis pedidos** para cuentas de proveedor; persistir la hora en `V24` como timestamp y asegurar por claves foráneas compuestas que las líneas pertenecen al proveedor del pedido y al vínculo producto-proveedor.
+
 Este proyecto es una base completa con **backend Java (Spring Boot)**, **frontend Angular** y **base de datos**.  
 La idea es que puedas arrancarlo, probarlo y entender la estructura sin necesitar experiencia avanzada.
 
@@ -120,6 +124,10 @@ En el arranque se crea un usuario admin:
 - usuario: `admin`
 - contraseña: `admin1234`
 
+Las cuentas de proveedor no se crean mediante registro público ni se incluyen con contraseñas de demostración. Si aún no existen los tres proveedores demo, el administrador primero los registra en **Stock > Proveedores** y vincula sus productos. Para dar acceso a cada uno, pulsa **Ver pedido** en la fila correspondiente, completa **Acceso del proveedor** y guarda un nombre de usuario y una contraseña inicial propia (mínimo 8 caracteres). Puede repetir el proceso para restablecer las credenciales; la contraseña se almacena con BCrypt y nunca se devuelve en consultas. El administrador debe entregar usuario y contraseña al proveedor por un canal seguro; no hay credenciales demo predefinidas.
+
+El proveedor inicia sesión desde la pantalla habitual con esas credenciales. La opción **Mis pedidos** muestra únicamente las órdenes de compra de la cuenta autenticada y permite consultar su detalle y actualizar el estado/fecha de entrega mientras el pedido no esté recibido ni cancelado. La administración crea pedidos desde la expansión **Ver pedido** de la fila del proveedor en **Stock > Proveedores**; la tabla **PEDIDOS REALIZADOS** permite revisar los pedidos y abrir su detalle.
+
 La migración `V11__SeedDemoWorkers` crea de forma idempotente estas cuentas de demostración:
 - `Laura Méndez` / `worker1234`
 - `Daniel Rodríguez` / `worker1234`
@@ -138,6 +146,15 @@ En una tarea consumible, el trabajador puede registrar por separado las unidades
 2. Arranca frontend (`npm start`).
 3. Entra en `http://localhost:4200` con `admin / admin1234`.
 4. Revisa Swagger en `http://localhost:8080/swagger-ui/index.html`.
+
+### Validación manual de órdenes a proveedores
+
+1. Inicia sesión como administrador, registra proveedores y vincula productos a cada uno en la sección Stock.
+2. En **Stock > Proveedores**, abre **Ver pedido** para cada proveedor demo y crea sus credenciales. Cierra sesión y prueba el acceso de proveedor con las credenciales entregadas.
+3. En la fila del proveedor, revisa los productos vinculados cuyo stock total está por debajo del mínimo y crea un pedido con cantidades enteras positivas. Comprueba el pedido en **PEDIDOS REALIZADOS** y abre su detalle.
+4. Comprueba que la orden queda en `Enviado`, que el servidor asigna automáticamente la fecha y hora y que un producto ya incluido en un pedido activo queda excluido de nuevas órdenes.
+5. Inicia sesión con la cuenta del proveedor: verifica que solo muestra sus órdenes, actualiza el estado/fecha y confirma que no puede cambiar líneas ni órdenes ajenas. Tras marcarla `Recibido` o `Cancelado`, comprueba que ya no se puede modificar.
+6. Actualiza la pantalla o vuelve a iniciar sesión para comprobar la persistencia. La creación y recepción de órdenes no alteran las cantidades de stock.
 
 
 En la raíz del proyecto:

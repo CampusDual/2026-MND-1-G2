@@ -125,3 +125,36 @@ tbody tr:last-child td { border: 0; }
   .wide-field { grid-column: auto; }
   .panel { padding: 16px; }
 }
+.supplier-order-expansion > td { padding: 0; white-space: normal; background: #f7fbfc; }
+.supplier-order-panel { padding: 18px; border-left: 4px solid #167f9f; }
+.supplier-order-panel h3, .supplier-orders-section h2 { margin: 0; color: #164b68; }
+.supplier-order-panel .section-heading { margin-bottom: 12px; }
+.supplier-order-panel .section-heading p, .supplier-orders-section .panel-heading p, .supplier-order-panel .help {
+  margin: 6px 0 12px; color: #607986; line-height: 1.5;
+}
+.supplier-needs-table input[type=number] {
+  width: 110px; box-sizing: border-box; border: 1px solid #d7e6eb; border-radius: 8px;
+  padding: 9px; color: #17324d; font: inherit;
+}
+.supplier-account-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid #dce9ed; }
+.supplier-account-panel h3 { margin-bottom: 6px; }
+.supplier-account-form { display: grid; grid-template-columns: repeat(2, minmax(160px, 1fr)) auto; align-items: end; gap: 12px; }
+.supplier-account-form label { display: flex; flex-direction: column; gap: 6px; color: #315568; font-size: .88rem; font-weight: 700; }
+.supplier-account-form input {
+  width: 100%; min-height: 42px; box-sizing: border-box; border: 1px solid #d7e6eb;
+  border-radius: 9px; padding: 10px; background: #fbfdfe; color: #17324d; font: inherit;
+}
+.supplier-orders-section { margin-top: 26px; padding: clamp(16px, 2.5vw, 24px); border: 1px solid #dce9ed; border-radius: 17px; background: white; box-shadow: 0 10px 26px rgba(22,75,104,.055); }
+.supplier-orders-section .panel-heading { margin-bottom: 16px; }
+.supplier-order-status { display: inline-flex; border-radius: 999px; padding: 5px 10px; font-size: .78rem; font-weight: 800; }
+.supplier-order-status.status-draft, .supplier-order-status.status-unknown { color: #475569; background: #e2e8f0; }
+.supplier-order-status.status-sent { color: #1d4ed8; background: #dbeafe; }
+.supplier-order-status.status-confirmed { color: #6d28d9; background: #ede9fe; }
+.supplier-order-status.status-preparing { color: #a16207; background: #fef3c7; }
+.supplier-order-status.status-transit { color: #c2410c; background: #ffedd5; }
+.supplier-order-status.status-received { color: #166534; background: #dcfce7; }
+.supplier-order-status.status-cancelled { color: #991b1b; background: #fee2e2; }
+@media (max-width: 640px) {
+  .supplier-account-form { grid-template-columns: 1fr; }
+  .supplier-order-panel { padding: 14px; }
+}

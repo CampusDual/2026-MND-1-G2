@@ -17,6 +17,12 @@ import {
   SupplierUpsertRequest
 } from '../core/supplier.service';
 import {
+  SupplierNeed,
+  SupplierOrder,
+  SupplierOrderService,
+  supplierOrderStatusClass
+} from '../core/supplier-order.service';
+import {
   StockMovement,
   StockProduct,
   StockService,
@@ -37,6 +43,7 @@ import {
 })
 export class StockComponent implements OnInit, OnDestroy {
   readonly isAdmin: boolean;
+  readonly supplierOrderStatusClass = supplierOrderStatusClass;
   activeSection: 'INVENTORY' | 'SUPPLIERS' = 'INVENTORY';
   products: StockProduct[] = [];
   summary: StockSummary | null = null;
@@ -65,6 +72,16 @@ export class StockComponent implements OnInit, OnDestroy {
   entryQuantity = 1;
   supplierSummary: SupplierSummary | null = null;
   suppliers: Supplier[] = [];
+  supplierNeeds: SupplierNeed[] = [];
+  supplierOrders: SupplierOrder[] = [];
+  expandedOrderSupplierId: number | null = null;
+  selectedSupplierOrderId: number | null = null;
+  supplierOrderQuantityByProductId: Record<number, number> = {};
+  supplierOrderUsername = '';
+  supplierOrderPassword = '';
+  isLoadingSupplierOrders = false;
+  isCreatingSupplierOrder = false;
+  isProvisioningSupplierAccount = false;
   supplierProductIdsBySupplier = new Map<number, Set<number>>();
   selectedSupplier: Supplier | null = null;
   supplierProducts: SupplierProduct[] = [];
@@ -116,6 +133,7 @@ export class StockComponent implements OnInit, OnDestroy {
   constructor(
     private readonly stockService: StockService,
     private readonly supplierService: SupplierService,
+    private readonly supplierOrderService: SupplierOrderService,
     private readonly requestService: RequestService,
     private readonly authService: AuthService,
     private readonly router: Router
@@ -133,6 +151,9 @@ export class StockComponent implements OnInit, OnDestroy {
         this.loadStock();
         if (this.selectedProduct) {
           this.loadMovements(this.selectedProduct.productId);
+        }
+        if (this.isAdmin && this.activeSection === 'SUPPLIERS') {
+          this.loadSupplierOrderData();
         }
       },
       error: (error: Error) => {
@@ -257,7 +278,129 @@ export class StockComponent implements OnInit, OnDestroy {
     this.successMessage = '';
     if (section === 'SUPPLIERS') {
       this.loadSuppliers();
+      if (this.isAdmin) {
+        this.loadSupplierOrderData();
+      }
     }
+  }
+
+  supplierNeedsFor(supplierId: number): SupplierNeed[] {
+    return this.supplierNeeds.filter((need) =>
+      !need.alreadyOrdered
+      && need.suppliers.some((supplier) => supplier.supplierId === supplierId));
+  }
+
+  supplierNeedsAlreadyOrderedFor(supplierId: number): SupplierNeed[] {
+    return this.supplierNeeds.filter((need) =>
+      need.alreadyOrdered
+      && need.suppliers.some((supplier) => supplier.supplierId === supplierId));
+  }
+
+  hasAvailableSupplierNeeds(supplierId: number): boolean {
+    return this.supplierNeedsFor(supplierId).some((need) => !need.alreadyOrdered);
+  }
+
+  toggleSupplierOrder(supplier: Supplier): void {
+    if (this.expandedOrderSupplierId === supplier.supplierId) {
+      this.expandedOrderSupplierId = null;
+      this.supplierOrderUsername = '';
+      this.supplierOrderPassword = '';
+      return;
+    }
+    this.expandedOrderSupplierId = supplier.supplierId;
+    this.selectedSupplierOrderId = null;
+    this.supplierOrderUsername = '';
+    this.supplierOrderPassword = '';
+    this.supplierNeedsFor(supplier.supplierId).forEach((need) => {
+      this.supplierOrderQuantityByProductId[need.productId] = need.suggestedQuantity;
+    });
+  }
+
+  createSupplierOrder(supplierId: number): void {
+    const lines = this.supplierNeedsFor(supplierId)
+      .filter((need) => !need.alreadyOrdered)
+      .map((need) => ({
+        productId: need.productId,
+        quantity: this.supplierOrderQuantityByProductId[need.productId]
+      }))
+      .filter((line) => line.quantity !== undefined && line.quantity !== null);
+    if (lines.length === 0 || lines.some((line) =>
+      !Number.isInteger(line.quantity) || line.quantity <= 0)) {
+      this.errorMessage = 'Indica al menos una cantidad entera positiva para un producto disponible.';
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.isCreatingSupplierOrder = true;
+    this.supplierOrderService.createOrder({ supplierId, lines }).subscribe({
+      next: (order) => {
+        this.isCreatingSupplierOrder = false;
+        this.successMessage = `Pedido #${order.orderId} creado correctamente.`;
+        this.loadSupplierOrderData();
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isCreatingSupplierOrder = false;
+        this.errorMessage = this.readError(
+          error,
+          'No se pudo crear el pedido. Comprueba si alguno de los productos ya tiene un pedido activo.'
+        );
+        this.loadSupplierOrderData();
+      }
+    });
+  }
+
+  provisionSupplierAccount(supplierId: number): void {
+    if (!this.supplierOrderUsername.trim() || this.supplierOrderPassword.length < 8) {
+      this.errorMessage = 'Indica un usuario y una contraseña de al menos 8 caracteres.';
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.isProvisioningSupplierAccount = true;
+    this.supplierOrderService.provisionAccount(
+      supplierId, this.supplierOrderUsername.trim(), this.supplierOrderPassword
+    ).subscribe({
+      next: () => {
+        this.isProvisioningSupplierAccount = false;
+        this.supplierOrderPassword = '';
+        this.successMessage = 'Acceso de proveedor guardado. Comunica las credenciales por un canal seguro.';
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isProvisioningSupplierAccount = false;
+        this.errorMessage = this.readError(error, 'No se pudieron guardar las credenciales.');
+      }
+    });
+  }
+
+  toggleSupplierOrderDetails(orderId: number): void {
+    this.selectedSupplierOrderId = this.selectedSupplierOrderId === orderId ? null : orderId;
+  }
+
+  private loadSupplierOrderData(): void {
+    this.isLoadingSupplierOrders = true;
+    forkJoin({
+      needs: this.supplierOrderService.getNeeds(),
+      orders: this.supplierOrderService.getAdminOrders()
+    }).subscribe({
+      next: ({ needs, orders }) => {
+        this.supplierNeeds = needs;
+        this.supplierOrders = orders;
+        this.supplierNeeds.forEach((need) => {
+          if (!Number.isInteger(this.supplierOrderQuantityByProductId[need.productId])
+            || this.supplierOrderQuantityByProductId[need.productId] <= 0) {
+            this.supplierOrderQuantityByProductId[need.productId] = need.suggestedQuantity;
+          }
+        });
+        this.isLoadingSupplierOrders = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLoadingSupplierOrders = false;
+        this.errorMessage = this.readError(
+          error,
+          'No se pudieron cargar las necesidades y pedidos de proveedores.'
+        );
+      }
+    });
   }
 
   loadStock(): void {

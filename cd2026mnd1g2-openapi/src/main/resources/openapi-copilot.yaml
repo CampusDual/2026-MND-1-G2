@@ -4,8 +4,9 @@ info:
   version: 1.0.0
   description: >
     Especificacion OpenAPI mantenida manualmente para el dominio actual de gestion
-    de solicitudes, trabajadores, stock y usuarios. Plan aplicado (aprobado):
-    gestion de proveedores y una relacion persistida compartida con productos de stock.
+    de solicitudes, trabajadores, stock, proveedores, órdenes de compra y usuarios.
+    Plan aplicado (aprobado): relaciones persistidas de proveedor-producto,
+    órdenes de compra, necesidades de reposición y acceso aislado de proveedores.
 servers:
   - url: http://localhost:8080
 security:
@@ -23,6 +24,8 @@ tags:
     description: Inventario y movimientos persistidos.
   - name: Suppliers
     description: Proveedores, localizaciones y relaciones con productos de stock.
+  - name: Supplier orders
+    description: Cuentas de proveedor y ciclo persistido de órdenes de compra.
 paths:
   /api/users:
     get:
@@ -876,6 +879,156 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/suppliers/{supplierId}/account:
+    put:
+      tags: [Supplier orders]
+      summary: Crea o actualiza las credenciales de un proveedor (solo ROLE_ADMIN)
+      description: No existe registro público. La contraseña se almacena con BCrypt y nunca se devuelve.
+      parameters:
+        - { in: path, name: supplierId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierAccountRequestDto' }
+      responses:
+        '204': { description: Credenciales creadas o actualizadas sin devolver secretos }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/supplier-orders/needs:
+    get:
+      tags: [Supplier orders]
+      summary: Calcula las necesidades de reposición (solo ROLE_ADMIN)
+      description: Devuelve productos activos con stock total inferior al mínimo y proveedores vinculados. No modifica inventario.
+      responses:
+        '200':
+          description: Necesidades actuales de reposición
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SupplierNeedDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/supplier-orders:
+    get:
+      tags: [Supplier orders]
+      summary: Lista todas las órdenes (solo ROLE_ADMIN)
+      responses:
+        '200':
+          description: Órdenes persistidas con proveedor y líneas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Supplier orders]
+      summary: Crea una orden de un proveedor (solo ROLE_ADMIN)
+      description: La fecha de creación y estado Enviado se asignan en servidor. Cada producto debe estar asociado al proveedor; un producto no puede figurar en más de una orden no terminal. No actualiza el stock.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierOrderCreateRequestDto' }
+      responses:
+        '201':
+          description: Orden persistida
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/supplier-orders/{orderId}:
+    parameters:
+      - { in: path, name: orderId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    patch:
+      tags: [Supplier orders]
+      summary: Actualiza estado y fecha de entrega como administrador
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierOrderUpdateRequestDto' }
+      responses:
+        '200':
+          description: Orden actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/provider/orders:
+    get:
+      tags: [Supplier orders]
+      summary: Lista órdenes de la cuenta autenticada (solo ROLE_PROVIDER)
+      responses:
+        '200':
+          description: Órdenes vinculadas exclusivamente al proveedor autenticado
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/provider/orders/{orderId}:
+    parameters:
+      - { in: path, name: orderId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+    patch:
+      tags: [Supplier orders]
+      summary: Actualiza estado y fecha de entrega de una orden propia
+      description: El servidor verifica que la orden pertenece a la cuenta autenticada. Solo acepta el estado y la fecha de entrega; no permite editar proveedor ni líneas. Órdenes recibidas o canceladas son inmutables.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupplierOrderUpdateRequestDto' }
+      responses:
+        '200':
+          description: Orden propia actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
   /api/suppliers/{supplierId}:
     parameters:
       - { in: path, name: supplierId, required: true, description: Identificador del proveedor, schema: { type: integer, format: int64, minimum: 1 } }
@@ -1411,6 +1564,73 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    SupplierAccountRequestDto:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 80, pattern: '^[^\s:]+$' }
+        password: { type: string, minLength: 8, maxLength: 120, writeOnly: true, description: Contraseña entregada únicamente al proveedor de forma segura; se almacena con BCrypt. }
+    SupplierOrderLineRequestDto:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: integer, format: int64, minimum: 1 }
+        quantity: { type: integer, minimum: 1, description: Número entero de unidades solicitadas }
+    SupplierOrderCreateRequestDto:
+      type: object
+      required: [supplierId, lines]
+      properties:
+        supplierId: { type: integer, format: int64, minimum: 1 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/SupplierOrderLineRequestDto' }
+    SupplierOrderUpdateRequestDto:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [Borrador, Enviado, Confirmado, Preparando, 'En tránsito', Recibido, Cancelado] }
+        deliveryDate: { type: string, format: date, nullable: true }
+    SupplierOrderLineDto:
+      type: object
+      required: [productId, productName, quantity]
+      properties:
+        productId: { type: integer, format: int64, minimum: 1 }
+        productName: { type: string, minLength: 1, maxLength: 160 }
+        quantity: { type: integer, minimum: 1 }
+    SupplierOrderDto:
+      type: object
+      required: [orderId, supplierId, supplierName, status, creationDate, lines]
+      properties:
+        orderId: { type: integer, format: int64, minimum: 1 }
+        supplierId: { type: integer, format: int64, minimum: 1 }
+        supplierName: { type: string, minLength: 1, maxLength: 160 }
+        status: { type: string, enum: [Borrador, Enviado, Confirmado, Preparando, 'En tránsito', Recibido, Cancelado] }
+        creationDate: { type: string, format: date-time, description: Fecha y hora asignadas automáticamente por el servidor en formato ISO 8601 con zona horaria }
+        deliveryDate: { type: string, format: date, nullable: true }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/SupplierOrderLineDto' }
+    SupplierNeedDto:
+      type: object
+      required: [productId, productName, currentStock, minimumStock, suggestedQuantity, alreadyOrdered, suppliers]
+      properties:
+        productId: { type: integer, format: int64, minimum: 1 }
+        productName: { type: string, minLength: 1, maxLength: 160 }
+        currentStock: { type: integer, minimum: 0 }
+        minimumStock: { type: integer, minimum: 0 }
+        suggestedQuantity: { type: integer, minimum: 1, description: Diferencia entre el stock mínimo y el actual }
+        alreadyOrdered: { type: boolean, description: Indica si el producto ya figura en una orden no recibida ni cancelada }
+        suppliers:
+          type: array
+          items:
+            type: object
+            required: [supplierId, supplierName]
+            properties:
+              supplierId: { type: integer, format: int64, minimum: 1 }
+              supplierName: { type: string, minLength: 1, maxLength: 160 }
     SupplierLocationDto:
       type: object
       required: [locationId, locationName]

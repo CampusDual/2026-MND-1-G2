@@ -69,6 +69,13 @@ export class MainNavigationComponent implements OnInit {
       ];
     }
 
+    if (this.authService.hasRole('ROLE_PROVIDER')) {
+      return [
+        { label: 'Mis pedidos', route: '/supplier-orders' },
+        { label: 'Cerrar sesión', route: null }
+      ];
+    }
+
     if (this.department === 'HOUSEKEEPING') {
       return [
         { label: 'Tareas', route: '/workers' },

@@ -11,6 +11,7 @@ import com.campusdual.cd2026mnd1g1.model.exception.SupplierConflictException;
 import com.campusdual.cd2026mnd1g1.model.exception.SupplierLinkNotFoundException;
 import com.campusdual.cd2026mnd1g1.model.exception.SupplierLocationNotFoundException;
 import com.campusdual.cd2026mnd1g1.model.exception.SupplierNotFoundException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierOrderNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -73,7 +74,7 @@ public class RestExceptionHandler {
     }
 
     @ExceptionHandler({SupplierNotFoundException.class, SupplierLocationNotFoundException.class,
-            SupplierLinkNotFoundException.class})
+            SupplierLinkNotFoundException.class, SupplierOrderNotFoundException.class})
     public ResponseEntity<Map<String, Object>> handleSupplierNotFound(RuntimeException exception) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, exception.getMessage());
     }

@@ -1,0 +1,162 @@
+<main class="orders-page">
+  <header class="page-heading">
+    <div>
+      <p class="eyebrow">Cadena de suministro</p>
+      <h1>{{ isAdmin ? 'Pedidos a proveedores' : 'Mis pedidos' }}</h1>
+      <p>{{ isAdmin ? 'Controla las reposiciones y el estado de cada orden.' : 'Consulta y actualiza tus órdenes de compra.' }}</p>
+    </div>
+  </header>
+
+  @if (errorMessage) {
+    <p class="notice error" role="alert">{{ errorMessage }}</p>
+  }
+  @if (successMessage) {
+    <p class="notice success" role="status">{{ successMessage }}</p>
+  }
+
+  @if (isAdmin) {
+    <section class="panel">
+      <h2>Cuentas de proveedor</h2>
+      <p class="help">Las cuentas se crean desde administración. Las contraseñas se guardan mediante BCrypt y no se vuelven a mostrar.</p>
+      <form class="account-form" (ngSubmit)="provisionAccount()">
+        <label>Proveedor
+          <select name="accountSupplier" [(ngModel)]="accountSupplierId" required>
+            <option [ngValue]="null">Seleccionar proveedor</option>
+            @for (supplier of suppliers; track supplier.supplierId) {
+              <option [ngValue]="supplier.supplierId">{{ supplier.name }}</option>
+            }
+          </select>
+        </label>
+        <label>Usuario
+          <input name="accountUsername" [(ngModel)]="accountUsername" maxlength="80" required>
+        </label>
+        <label>Contraseña inicial
+          <input name="accountPassword" type="password" [(ngModel)]="accountPassword" minlength="8" maxlength="120" required>
+        </label>
+        <button type="submit">Guardar acceso</button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>Necesidades de reposición</h2>
+      <p class="help">Se detectan automáticamente productos cuyo stock total está por debajo del mínimo.</p>
+      @if (needs.length === 0) {
+        <p class="empty">No hay necesidades de reposición en este momento.</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Producto</th><th>Stock</th><th>Mínimo</th><th>Sugerido</th><th>Proveedor</th><th></th></tr></thead>
+            <tbody>
+              @for (need of needs; track need.productId) {
+                <tr>
+                  <td>{{ need.productName }}</td>
+                  <td>{{ need.currentStock }}</td>
+                  <td>{{ need.minimumStock }}</td>
+                  <td>{{ need.suggestedQuantity }}</td>
+                  <td>
+                    @if (need.suppliers.length) {
+                      <select #needSupplier [attr.aria-label]="'Proveedor para ' + need.productName"
+                        [disabled]="need.alreadyOrdered"
+                        (change)="chooseNeedSupplier(need, needSupplier.value)">
+                        <option value="">Seleccionar</option>
+                        @for (supplier of need.suppliers; track supplier.supplierId) {
+                          <option [value]="supplier.supplierId">{{ supplier.supplierName }}</option>
+                        }
+                      </select>
+                    } @else {
+                      <span class="muted">Sin proveedor vinculado</span>
+                    }
+                    @if (need.alreadyOrdered) { <span class="badge">Pedido activo</span> }
+                  </td>
+                  <td>
+                    @if (selectedProductId === need.productId && !need.alreadyOrdered) {
+                      <button type="button" class="secondary" (click)="addLine()">Añadir sugerido</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="panel">
+      <h2>Crear orden</h2>
+      <div class="create-order">
+        <label>Proveedor
+          <select name="orderSupplier" [(ngModel)]="selectedSupplierId" (ngModelChange)="loadSupplierProducts()">
+            <option [ngValue]="null">Seleccionar proveedor</option>
+            @for (supplier of suppliers; track supplier.supplierId) {
+              <option [ngValue]="supplier.supplierId">{{ supplier.name }}</option>
+            }
+          </select>
+        </label>
+        <label>Producto
+          <select name="orderProduct" [(ngModel)]="selectedProductId" [disabled]="!selectedSupplierId">
+            <option [ngValue]="null">Seleccionar producto</option>
+            @for (product of products; track product.productId) {
+              <option [ngValue]="product.productId">{{ product.productName }}</option>
+            }
+          </select>
+        </label>
+        <label>Cantidad
+          <input name="orderQuantity" type="number" min="1" step="1" [(ngModel)]="quantity">
+        </label>
+        <button type="button" class="secondary" (click)="addLine()">Añadir producto</button>
+      </div>
+      @if (orderLines.length) {
+        <ul class="line-list">
+          @for (line of orderLines; track line.productId) {
+            <li>{{ line.productName }} <strong>× {{ line.quantity }}</strong>
+              <button type="button" class="link-button" (click)="removeLine(line.productId)">Quitar</button>
+            </li>
+          }
+        </ul>
+        <button type="button" (click)="createOrder()">Crear orden · estado Enviado</button>
+      }
+    </section>
+  }
+
+  <section class="panel">
+    <h2>{{ isAdmin ? 'Todas las órdenes' : 'Órdenes asignadas a tu cuenta' }}</h2>
+    @if (loading) {
+      <p class="empty">Cargando órdenes…</p>
+    } @else if (orders.length === 0) {
+      <p class="empty">Todavía no hay órdenes registradas.</p>
+    } @else {
+      <div class="order-list">
+        @for (order of orders; track order.orderId) {
+          <article class="order-card">
+            <header class="order-title">
+              <div><h3>Orden #{{ order.orderId }} · {{ order.supplierName }}</h3>
+                <span>Creada {{ order.creationDate | date:'medium' }}</span></div>
+              <span class="badge" [ngClass]="supplierOrderStatusClass(order.status)">{{ order.status }}</span>
+            </header>
+            <ul class="line-list">
+              @for (line of order.lines; track line.productId) {
+                <li>{{ line.productName }} <strong>× {{ line.quantity }}</strong></li>
+              }
+            </ul>
+            <div class="update-row">
+              <label>Estado
+                <select [name]="'status-' + order.orderId" [(ngModel)]="statusByOrder[order.orderId]"
+                  [disabled]="isTerminal(order)">
+                  @for (status of statuses; track status) { <option [value]="status">{{ status }}</option> }
+                </select>
+              </label>
+              <label>Fecha de entrega
+                <input type="date" [name]="'delivery-' + order.orderId"
+                  [(ngModel)]="deliveryDateByOrder[order.orderId]" [disabled]="isTerminal(order)">
+              </label>
+              @if (!isTerminal(order)) {
+                <button type="button" class="secondary" (click)="updateOrder(order)">Guardar cambios</button>
+              }
+              @if (order.deliveryDate) { <span class="muted">Entrega: {{ order.deliveryDate }}</span> }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+</main>
