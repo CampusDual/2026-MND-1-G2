@@ -110,12 +110,32 @@
           </select>
         </label>
         <label>
+          <span>Tipo</span>
+          <select [ngModel]="pendingTaskFilters.categoryType"
+            (ngModelChange)="setCategoryType(pendingTaskFilters, $event)" name="pendingCategoryType">
+            <option value="ALL">Todos</option>
+            <option value="INCIDENT">Incidencia</option>
+            <option value="SERVICE">Servicio</option>
+          </select>
+        </label>
+        <label>
           <span>Categoría</span>
           <select [(ngModel)]="pendingTaskFilters.categoryId"
             (ngModelChange)="pendingTaskFilters.subcategoryId = null" name="pendingCategoryId">
             <option [ngValue]="null">Todas</option>
-            @for (category of categories; track category.categoryId) {
-              <option [ngValue]="category.categoryId">{{ category.name }}</option>
+            @if (pendingTaskFilters.categoryType !== 'SERVICE') {
+              <optgroup label="Incidencias">
+                @for (category of categoryOptions('INCIDENT'); track category.categoryId) {
+                  <option [ngValue]="category.categoryId">{{ category.name }}</option>
+                }
+              </optgroup>
+            }
+            @if (pendingTaskFilters.categoryType !== 'INCIDENT') {
+              <optgroup label="Servicios">
+                @for (category of categoryOptions('SERVICE'); track category.categoryId) {
+                  <option [ngValue]="category.categoryId">{{ category.name }}</option>
+                }
+              </optgroup>
             }
           </select>
         </label>
@@ -157,7 +177,7 @@
               <div><dt>Cantidad</dt><dd>{{ request.quantity ?? 'No indicada' }}</dd></div>
               <div><dt>Entrega preferida</dt><dd>{{ request.preferredDelivery ?? 'No indicada' }}</dd></div>
               <div><dt>Estado</dt><dd><span class="status status-pending">{{ statusLabel(request.status) }}</span></dd></div>
-              <div><dt>Prioridad</dt><dd>{{ request.priority }}</dd></div>
+              <div><dt>Prioridad</dt><dd>{{ priorityLabel(request.priority) }}</dd></div>
             </dl>
             <div class="assignment-controls">
               <label>
@@ -200,13 +220,41 @@
           </select>
         </label>
         <label>
+          <span>Estado</span>
+          <select [(ngModel)]="assignedStatusFilter" name="assignedStatusFilter">
+            <option value="ALL">Todos</option>
+            <option value="ACTIVE">En curso</option>
+            <option value="FINISHED">Finalizadas</option>
+          </select>
+        </label>
+        <label>
           <span>Categoría</span>
           <select [(ngModel)]="assignedTaskFilters.categoryId"
             (ngModelChange)="assignedTaskFilters.subcategoryId = null" name="assignedCategoryId">
             <option [ngValue]="null">Todas</option>
-            @for (category of categories; track category.categoryId) {
-              <option [ngValue]="category.categoryId">{{ category.name }}</option>
+            @if (assignedTaskFilters.categoryType !== 'SERVICE') {
+              <optgroup label="Incidencias">
+                @for (category of categoryOptions('INCIDENT'); track category.categoryId) {
+                  <option [ngValue]="category.categoryId">{{ category.name }}</option>
+                }
+              </optgroup>
             }
+            @if (assignedTaskFilters.categoryType !== 'INCIDENT') {
+              <optgroup label="Servicios">
+                @for (category of categoryOptions('SERVICE'); track category.categoryId) {
+                  <option [ngValue]="category.categoryId">{{ category.name }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+        </label>
+        <label>
+          <span>Tipo</span>
+          <select [ngModel]="assignedTaskFilters.categoryType"
+            (ngModelChange)="setCategoryType(assignedTaskFilters, $event)" name="assignedCategoryType">
+            <option value="ALL">Todos</option>
+            <option value="INCIDENT">Incidencia</option>
+            <option value="SERVICE">Servicio</option>
           </select>
         </label>
         <label>
@@ -230,11 +278,13 @@
       @if (filterOptionsError) {
         <p class="message error-message" role="alert">{{ filterOptionsError }}</p>
       }
-      @if (assignedRequests.length === 0 && !isLoading) {
-        <p class="empty">Todavía no hay tareas asignadas.</p>
+      @if (visibleAssignedRequests.length === 0 && !isLoading) {
+        <p class="empty">
+          {{ assignedRequests.length === 0 ? 'Todavía no hay tareas asignadas.' : 'No hay tareas que coincidan con los filtros.' }}
+        </p>
       }
       <div class="request-grid">
-        @for (request of assignedRequests; track request.serviceRequestId) {
+        @for (request of visibleAssignedRequests; track request.serviceRequestId) {
           <article class="request-card">
             <div class="card-topline">
               <span class="request-type">{{ typeLabel(request.categoryType) }}</span>
@@ -246,14 +296,17 @@
               <div><dt>Ubicación</dt><dd>Camarote {{ request.cabinNumber }}</dd></div>
               <div><dt>Cantidad</dt><dd>{{ request.quantity ?? 'No indicada' }}</dd></div>
               <div><dt>Estado</dt><dd><span class="status" [class.status-progress]="request.status === 'IN_PROGRESS'"
-                [class.status-done]="request.status === 'RESOLVED'">{{ statusLabel(request.status) }}</span></dd></div>
+                [class.status-done]="request.status === 'RESOLVED' || request.status === 'CANCELLED'"
+                [class.status-partial]="request.status === 'PARTIAL'"
+                [class.status-cannot-complete]="request.status === 'CANNOT_COMPLETE'"
+                [class.error-message]="request.status === 'CANNOT_COMPLETE'">{{ statusLabel(request.status) }}</span></dd></div>
               <div><dt>Trabajador actual</dt><dd>{{ request.workerName }}</dd></div>
               <div><dt>Prioridad</dt><dd>
                 <select [ngModel]="request.priority" (ngModelChange)="setPriority(request, $event)">
-                  <option value="URGENTE">Urgente</option>
-                  <option value="ALTA">Alta</option>
-                  <option value="NORMAL">Normal</option>
-                  <option value="BAJA">Baja</option>
+                  <option value="URGENTE">{{ priorityLabel('URGENTE') }}</option>
+                  <option value="ALTA">{{ priorityLabel('ALTA') }}</option>
+                  <option value="NORMAL">{{ priorityLabel('NORMAL') }}</option>
+                  <option value="BAJA">{{ priorityLabel('BAJA') }}</option>
                 </select>
               </dd></div>
             </dl>

@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { requestPriorityLabel, requestStatusLabel } from '../core/request-labels';
 import {
   AdminRequest,
   AdminRequestFilters,
@@ -19,6 +20,7 @@ interface AdminTaskFilterState {
   startDate: string;
   endDate: string;
   cabinNumber: number | null;
+  categoryType: 'ALL' | 'INCIDENT' | 'SERVICE';
   categoryId: number | null;
   subcategoryId: number | null;
 }
@@ -51,6 +53,7 @@ export class AdminComponent implements OnInit {
   workerStateFilter: 'ACTIVE' | 'INACTIVE' | 'ALL' = 'ACTIVE';
   pendingTaskFilters: AdminTaskFilterState = this.createEmptyTaskFilters();
   assignedTaskFilters: AdminTaskFilterState = this.createEmptyTaskFilters();
+  assignedStatusFilter: 'ALL' | 'ACTIVE' | 'FINISHED' = 'ALL';
   filterOptionsError = '';
   selectedWorker: Worker | null = null;
   workerName = '';
@@ -98,6 +101,17 @@ export class AdminComponent implements OnInit {
   get assignedTaskSubcategories(): RequestSubcategory[] {
     return this.categories.find((category) => category.categoryId === this.assignedTaskFilters.categoryId)
       ?.subcategories ?? [];
+  }
+
+  get visibleAssignedRequests(): AdminRequest[] {
+    if (this.assignedStatusFilter === 'ALL') {
+      return this.assignedRequests;
+    }
+    const finishedStatuses = ['RESOLVED', 'PARTIAL', 'CANNOT_COMPLETE', 'CANCELLED'];
+    return this.assignedRequests.filter((request) =>
+      this.assignedStatusFilter === 'FINISHED'
+        ? finishedStatuses.includes(request.status)
+        : !finishedStatuses.includes(request.status));
   }
 
   get paginatedWorkers(): Worker[] {
@@ -148,6 +162,7 @@ export class AdminComponent implements OnInit {
 
   clearAssignedTaskFilters(): void {
     this.assignedTaskFilters = this.createEmptyTaskFilters();
+    this.assignedStatusFilter = 'ALL';
     this.loadData(false);
   }
 
@@ -190,14 +205,21 @@ export class AdminComponent implements OnInit {
   }
 
   statusLabel(status: string): string {
-    const labels: Record<string, string> = {
-      PENDING: 'Pendiente de asignación',
-      ASSIGNED: 'Pendiente',
-      IN_PROGRESS: 'En curso',
-      RESOLVED: 'Completada',
-      CANCELLED: 'Cancelada'
-    };
-    return labels[status] ?? status;
+    return requestStatusLabel(status);
+  }
+
+  priorityLabel(priority: string): string {
+    return requestPriorityLabel(priority);
+  }
+
+  categoryOptions(type: 'INCIDENT' | 'SERVICE'): RequestCategory[] {
+    return this.categories.filter((category) => category.type === type);
+  }
+
+  setCategoryType(filters: AdminTaskFilterState, categoryType: AdminTaskFilterState['categoryType']): void {
+    filters.categoryType = categoryType;
+    filters.categoryId = null;
+    filters.subcategoryId = null;
   }
 
   typeLabel(type: string): string {
@@ -365,11 +387,17 @@ export class AdminComponent implements OnInit {
 
   private loadFilterOptions(): void {
     forkJoin({
-      categories: this.requestService.getCategories('INCIDENT'),
+      incidentCategories: this.requestService.getCategories('INCIDENT'),
+      serviceCategories: this.requestService.getCategories('SERVICE'),
       cabins: this.requestService.getCabins()
     }).subscribe({
-      next: (data: { categories: RequestCategory[]; cabins: Cabin[] }) => {
-        this.categories = data.categories.sort((first, second) => first.name.localeCompare(second.name));
+      next: (data: {
+        incidentCategories: RequestCategory[];
+        serviceCategories: RequestCategory[];
+        cabins: Cabin[];
+      }) => {
+        this.categories = [...data.incidentCategories, ...data.serviceCategories]
+          .sort((first, second) => first.name.localeCompare(second.name));
         this.cabinNumbers = data.cabins.map((cabin) => cabin.cabinNumber);
       },
       error: (error: HttpErrorResponse) => {
@@ -389,6 +417,13 @@ export class AdminComponent implements OnInit {
   }
 
   private createEmptyTaskFilters(): AdminTaskFilterState {
-    return { startDate: '', endDate: '', cabinNumber: null, categoryId: null, subcategoryId: null };
+    return {
+      startDate: '',
+      endDate: '',
+      cabinNumber: null,
+      categoryType: 'ALL',
+      categoryId: null,
+      subcategoryId: null
+    };
   }
 }

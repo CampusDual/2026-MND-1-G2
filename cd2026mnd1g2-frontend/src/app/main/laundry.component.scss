@@ -28,6 +28,8 @@
 .laundry-card strong { color: #315568; }
 .laundry-card > span { border-radius: 999px; padding: 4px 9px; background: #e9f4f7; color: #164b68; font-size: .82rem; font-weight: 750; }
 .laundry-card input { grid-column: 1 / 2; width: min(100%, 150px); min-height: 40px; border: 1px solid #d7e6eb; border-radius: 9px; padding: 8px 10px; background: white; }
+.laundry-card .quantity-help { grid-column: 1 / -1; color: #607986; font-size: .8rem; }
+.laundry-columns .empty { color: #718096; }
 .laundry-card button { grid-column: 2 / 3; grid-row: 2; min-height: 40px; border: 0; border-radius: 9px; padding: 8px 12px; background: #167f9f; color: white; font-weight: 700; }
 .laundry-card button:hover:not(:disabled) { background: #164b68; }
 .read-only-note { max-width: 1280px; margin: 18px auto 0; border: 1px solid #c8e3f5; border-radius: 10px; padding: 12px 16px; background: #e6f4fd; color: #173f60; }

@@ -4,45 +4,50 @@
   <section class="laundry-columns">
     <article>
       <h2>Pendiente de lavar</h2>
-      @for (product of products; track product.productId) {
-        @if (product.laundryPendingUnits > 0) {
-          <div class="laundry-card">
-            <strong>{{ product.name }}</strong>
-            <span>{{ product.laundryPendingUnits }} uds.</span>
-            @if (canManageLaundry) {
-              <input type="number" min="0" step="1" [(ngModel)]="quantities[product.productId]" [max]="product.laundryPendingUnits">
-              <button type="button" [disabled]="isMoving" (click)="move(product, 'PENDING', 'WASHING')">A lavando</button>
+      @for (product of pendingProducts; track product.productId) {
+        <div class="laundry-card">
+          <strong>{{ product.name }}</strong>
+          <span>{{ product.laundryPendingUnits }} uds.</span>
+          @if (canManageLaundry) {
+            <input type="number" min="1" step="1" [(ngModel)]="quantities[product.productId]"
+              [max]="product.laundryPendingUnits">
+            @if (!isValidPendingQuantity(product)) {
+              <small class="quantity-help">Indica una cantidad entera entre 1 y {{ product.laundryPendingUnits }}.</small>
             }
-          </div>
-        }
+            <button type="button" [disabled]="isMoving || !isValidPendingQuantity(product)"
+              (click)="move(product, 'PENDING', 'WASHING')">A lavando</button>
+          }
+        </div>
+      } @empty {
+        <p class="empty">No hay artículos pendientes de lavar.</p>
       }
     </article>
     <article>
       <h2>En lavado</h2>
-      @for (product of products; track product.productId) {
-        @if (product.laundryWashingUnits > 0) {
-          <div class="laundry-card">
-            <strong>{{ product.name }}</strong>
-            <span>{{ product.laundryWashingUnits }} uds.</span>
-            @if (canManageLaundry) {
-              <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">A limpio</button>
-            }
-          </div>
-        }
+      @for (product of washingProducts; track product.productId) {
+        <div class="laundry-card">
+          <strong>{{ product.name }}</strong>
+          <span>{{ product.laundryWashingUnits }} uds.</span>
+          @if (canManageLaundry) {
+            <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">A limpio</button>
+          }
+        </div>
+      } @empty {
+        <p class="empty">No hay artículos en lavado.</p>
       }
     </article>
     <article>
       <h2>Limpio</h2>
-      @for (product of products; track product.productId) {
-        @if (product.laundryCleanUnits > 0) {
-          <div class="laundry-card">
-            <strong>{{ product.name }}</strong>
-            <span>{{ product.laundryCleanUnits }} uds.</span>
-            @if (canManageLaundry) {
-              <button type="button" [disabled]="isMoving" (click)="move(product, 'CLEAN', 'WAREHOUSE')">Al almacén</button>
-            }
-          </div>
-        }
+      @for (product of cleanProducts; track product.productId) {
+        <div class="laundry-card">
+          <strong>{{ product.name }}</strong>
+          <span>{{ product.laundryCleanUnits }} uds.</span>
+          @if (canManageLaundry) {
+            <button type="button" [disabled]="isMoving" (click)="move(product, 'CLEAN', 'WAREHOUSE')">Al almacén</button>
+          }
+        </div>
+      } @empty {
+        <p class="empty">No hay artículos limpios.</p>
       }
     </article>
   </section>

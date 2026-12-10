@@ -18,7 +18,7 @@
 .request-type { color: #1677a8; font-weight: 800; }
 .request-card h3 { margin: 13px 0 6px; }
 .request-card > p { min-height: 38px; margin: 0; color: #607387; }
-.request-card dl { display: grid; gap: 9px; margin: 16px 0; }
+.request-card dl { display: grid; gap: 8px; margin: 16px 0; }
 .request-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
 .request-card dt { color: #718096; }
 .request-card dd { margin: 0; text-align: right; font-weight: 700; }
@@ -56,7 +56,6 @@
 .request-section h2 { margin: 0 0 16px; color: #164b68; font-size: 1.15rem; }
 .request-card { border: 1px solid #dce9ed; box-shadow: 0 7px 20px rgba(22, 75, 104, .055); }
 .request-card h3 { color: #164b68; }
-.request-card dl { gap: 8px; }
 .request-card dl > div { padding-bottom: 7px; border-bottom: 1px solid #edf3f5; }
 .request-card dl > div:last-child { border-bottom: 0; }
 .request-card dt { color: #607986; }

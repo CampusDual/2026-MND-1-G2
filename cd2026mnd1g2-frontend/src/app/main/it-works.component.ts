@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription, interval } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { requestStatusLabel } from '../core/request-labels';
 import { RequestCategory, RequestService, RequestSubcategory, ServiceRequest } from '../core/request.service';
 import { ScrollResetService } from '../core/scroll-reset.service';
 
@@ -203,16 +204,7 @@ export class ItWorksComponent implements OnInit, OnDestroy {
   }
 
   statusLabel(status: string): string {
-    const labels: Record<string, string> = {
-      PENDING: 'Pendiente',
-      ASSIGNED: 'Asignada',
-      IN_PROGRESS: 'En proceso',
-      PARTIAL: 'Resuelta parcialmente',
-      CANNOT_COMPLETE: 'No se pudo completar',
-      RESOLVED: 'Completada',
-      CANCELLED: 'Cancelada'
-    };
-    return labels[status] ?? status;
+    return requestStatusLabel(status);
   }
 
   logout(): void {

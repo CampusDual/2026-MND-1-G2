@@ -61,9 +61,7 @@ export class LaundryComponent implements OnInit, OnDestroy {
       next: (summary: StockSummary) => {
         this.products = summary.products.filter((product) => product.stockType === 'REUSABLE');
         for (const product of this.products) {
-          if (this.quantities[product.productId] === undefined) {
-            this.quantities[product.productId] = 0;
-          }
+          this.normalizeQuantity(product);
         }
       },
       error: (error: HttpErrorResponse) => {
@@ -81,20 +79,23 @@ export class LaundryComponent implements OnInit, OnDestroy {
     const quantity = from === 'PENDING'
       ? this.quantities[product.productId]
       : from === 'WASHING' ? product.laundryWashingUnits : product.laundryCleanUnits;
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      this.errorMessage = 'Indica una cantidad entera positiva.';
+    const availableUnits = from === 'PENDING'
+      ? product.laundryPendingUnits
+      : from === 'WASHING' ? product.laundryWashingUnits : product.laundryCleanUnits;
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > availableUnits) {
+      this.errorMessage = 'Indica una cantidad entera entre 1 y las unidades disponibles.';
       return;
     }
     this.errorMessage = '';
     this.successMessage = '';
     this.isMoving = true;
     this.stockService.moveLaundry(product.productId, from, to, quantity).subscribe({
-      next: () => {
+      next: (updatedProduct) => {
         this.isMoving = false;
         this.successMessage = 'Movimiento registrado correctamente.';
-        if (from === 'PENDING') {
-          this.quantities[product.productId] = 0;
-        }
+        this.products = this.products.map((item) =>
+          item.productId === updatedProduct.productId ? updatedProduct : item);
+        this.normalizeQuantity(updatedProduct);
         this.load();
       },
       error: (error: HttpErrorResponse) => {
@@ -122,5 +123,35 @@ export class LaundryComponent implements OnInit, OnDestroy {
   logout(): void {
     this.authService.logout();
     this.router.navigate(['/login']);
+  }
+
+  get pendingProducts(): StockProduct[] {
+    return this.products.filter((product) => product.laundryPendingUnits > 0);
+  }
+
+  get washingProducts(): StockProduct[] {
+    return this.products.filter((product) => product.laundryWashingUnits > 0);
+  }
+
+  get cleanProducts(): StockProduct[] {
+    return this.products.filter((product) => product.laundryCleanUnits > 0);
+  }
+
+  isValidPendingQuantity(product: StockProduct): boolean {
+    const quantity = this.quantities[product.productId];
+    return Number.isInteger(quantity)
+      && quantity >= 1
+      && quantity <= product.laundryPendingUnits;
+  }
+
+  private normalizeQuantity(product: StockProduct): void {
+    const quantity = this.quantities[product.productId];
+    if (product.laundryPendingUnits <= 0) {
+      this.quantities[product.productId] = 0;
+      return;
+    }
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > product.laundryPendingUnits) {
+      this.quantities[product.productId] = 1;
+    }
   }
 }

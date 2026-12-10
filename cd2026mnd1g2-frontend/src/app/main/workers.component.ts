@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { requestPriorityLabel, requestStatusLabel } from '../core/request-labels';
 import {
   RequestCategory,
   RequestService,
@@ -351,25 +352,11 @@ export class WorkersComponent implements OnInit {
   }
 
   statusLabel(status: string): string {
-    const labels: Record<string, string> = {
-      PENDING: 'Pendiente',
-      ASSIGNED: 'Asignada',
-      IN_PROGRESS: 'En curso',
-      PARTIAL: 'Resuelta parcialmente',
-      CANNOT_COMPLETE: 'No se pudo completar',
-      RESOLVED: 'Finalizada'
-    };
-    return labels[status] ?? status;
+    return requestStatusLabel(status);
   }
 
   priorityLabel(priority: string): string {
-    const labels: Record<string, string> = {
-      URGENTE: 'Urgente',
-      ALTA: 'Alta',
-      NORMAL: 'Normal',
-      BAJA: 'Baja'
-    };
-    return labels[priority] ?? 'Normal';
+    return requestPriorityLabel(priority);
   }
 
   backToDepartments(): void {
