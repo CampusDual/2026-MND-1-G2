@@ -41,6 +41,10 @@ public class StockMovementEntity {
     @JoinColumn(name = "service_request_id")
     private ServiceRequestEntity serviceRequest;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "supplier_order_id")
+    private SupplierOrderEntity supplierOrder;
+
     @Column(name = "idempotency_key", nullable = false, length = 160, unique = true)
     private String idempotencyKey;
 
@@ -136,6 +140,14 @@ public class StockMovementEntity {
 
     public void setServiceRequest(ServiceRequestEntity serviceRequest) {
         this.serviceRequest = serviceRequest;
+    }
+
+    public SupplierOrderEntity getSupplierOrder() {
+        return supplierOrder;
+    }
+
+    public void setSupplierOrder(SupplierOrderEntity supplierOrder) {
+        this.supplierOrder = supplierOrder;
     }
 
     public String getIdempotencyKey() {

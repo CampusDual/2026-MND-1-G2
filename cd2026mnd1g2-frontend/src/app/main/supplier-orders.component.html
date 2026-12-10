@@ -142,7 +142,11 @@
               <label>Estado
                 <select [name]="'status-' + order.orderId" [(ngModel)]="statusByOrder[order.orderId]"
                   [disabled]="isTerminal(order)">
-                  @for (status of statuses; track status) { <option [value]="status">{{ status }}</option> }
+                  @for (status of statuses; track status) {
+                    @if (status !== 'Recibido' || isTerminal(order)) {
+                      <option [value]="status">{{ status }}</option>
+                    }
+                  }
                 </select>
               </label>
               <label>Fecha de entrega
@@ -153,6 +157,7 @@
                 <button type="button" class="secondary" (click)="updateOrder(order)">Guardar cambios</button>
               }
               @if (order.deliveryDate) { <span class="muted">Entrega: {{ order.deliveryDate }}</span> }
+              @if (order.receivedAt) { <span class="muted">Recibido: {{ order.receivedAt | date:'medium' }}</span> }
             </div>
           </article>
         }

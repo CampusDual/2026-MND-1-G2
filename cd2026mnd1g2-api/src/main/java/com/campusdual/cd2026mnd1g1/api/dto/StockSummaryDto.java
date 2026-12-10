@@ -6,7 +6,7 @@ public record StockSummaryDto(
         List<StockProductDto> products,
         Long differentProducts,
         Long correctProducts,
-        Long reorderSoonProducts,
-        Long reorderProducts
+        Long reorderProducts,
+        Long orderedProducts
 ) {
 }

@@ -4,12 +4,16 @@ import com.campusdual.cd2026mnd1g1.api.dto.ProductSupplierLinkRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.StockProductDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierLocationCreateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderCreateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderLineRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderUpdateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierProductLinkRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierProductUpdateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierProductsLinkRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierUpsertRequestDto;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import com.campusdual.cd2026mnd1g1.api.service.SupplierService;
+import com.campusdual.cd2026mnd1g1.api.service.SupplierOrderService;
 import com.campusdual.cd2026mnd1g1.model.exception.SupplierConflictException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +49,9 @@ class SupplierManagementIT {
 
     @Autowired
     private StockService stockService;
+
+    @Autowired
+    private SupplierOrderService supplierOrderService;
 
     @Autowired
     private MockMvc mockMvc;
@@ -194,6 +201,171 @@ class SupplierManagementIT {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void receivingAnOrderAddsWarehouseStockOnceAndPersistsReceiptMovement() throws Exception {
+        var supplier = createSupplier("Proveedor recepción");
+        StockProductDto product = createProduct("Producto recepción", 20, 100);
+        supplierService.linkSupplier(product.productId(),
+                new ProductSupplierLinkRequestDto(supplier.supplierId(), new BigDecimal("3.50"), null));
+        var order = supplierOrderService.createOrder(new SupplierOrderCreateRequestDto(
+                supplier.supplierId(),
+                List.of(new SupplierOrderLineRequestDto(product.productId(), 100))));
+
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(product.productId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.uds()).isEqualTo(20);
+                    assertThat(row.pendingOrderUnits()).isEqualTo(100);
+                    assertThat(row.status()).isEqualTo("ORDERED");
+                });
+
+        mockMvc.perform(post("/api/supplier-orders/" + order.orderId() + "/receive")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Recibido"))
+                .andExpect(jsonPath("$.receivedAt").isNotEmpty());
+        var receivedOrder = supplierOrderService.findAllOrders().stream()
+                .filter(row -> row.orderId().equals(order.orderId()))
+                .findFirst()
+                .orElseThrow();
+        assertThat(receivedOrder.status()).isEqualTo("Recibido");
+        assertThat(receivedOrder.receivedAt()).isNotNull();
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(product.productId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.uds()).isEqualTo(120);
+                    assertThat(row.warehouseUnits()).isEqualTo(120);
+                    assertThat(row.pendingOrderUnits()).isZero();
+                    assertThat(row.status()).isEqualTo("CORRECT");
+                });
+        assertThat(stockService.findMovements(product.productId()))
+                .filteredOn(movement -> order.orderId().equals(movement.supplierOrderId()))
+                .singleElement()
+                .satisfies(movement -> {
+                    assertThat(movement.movementType()).isEqualTo("ORDER_RECEIPT");
+                    assertThat(movement.quantity()).isEqualTo(100);
+                    assertThat(movement.actorUsername()).isEqualTo("admin");
+                    assertThat(movement.previousWarehouse()).isEqualTo(20);
+                    assertThat(movement.nextWarehouse()).isEqualTo(120);
+                });
+
+        assertThatThrownBy(() -> supplierOrderService.receiveOrder(order.orderId(), "admin"))
+                .isInstanceOf(SupplierConflictException.class);
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(product.productId()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.uds()).isEqualTo(120));
+    }
+
+    @Test
+    void receiptCanBeUndoneAndRepeatedWithoutDuplicatingStock() throws Exception {
+        var supplier = createSupplier("Proveedor reversión");
+        StockProductDto product = createProduct("Producto reversión", 20, 100);
+        supplierService.linkSupplier(product.productId(),
+                new ProductSupplierLinkRequestDto(supplier.supplierId(), new BigDecimal("3.50"), null));
+        var order = supplierOrderService.createOrder(new SupplierOrderCreateRequestDto(
+                supplier.supplierId(),
+                List.of(new SupplierOrderLineRequestDto(product.productId(), 100))));
+        String receivePath = "/api/supplier-orders/" + order.orderId() + "/receive";
+        String undoPath = "/api/supplier-orders/" + order.orderId() + "/undo-receipt";
+
+        mockMvc.perform(post(receivePath).header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Recibido"));
+        assertStock(product.productId(), 120, 0);
+
+        mockMvc.perform(post(undoPath).header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Pendiente"))
+                .andExpect(jsonPath("$.receivedAt").isEmpty());
+        assertStock(product.productId(), 20, 100);
+
+        mockMvc.perform(post(undoPath).header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isConflict());
+        assertStock(product.productId(), 20, 100);
+
+        mockMvc.perform(post(receivePath).header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("Recibido"));
+        assertStock(product.productId(), 120, 0);
+        assertThat(stockService.findMovements(product.productId()))
+                .filteredOn(movement -> order.orderId().equals(movement.supplierOrderId()))
+                .extracting(movement -> movement.movementType())
+                .containsExactlyInAnyOrder("ORDER_RECEIPT", "ORDER_RECEIPT_REVERSAL", "ORDER_RECEIPT");
+    }
+
+    @Test
+    void activeOrdersAreSummedAndCancellationRemovesOnlyItsPendingUnits() {
+        var supplier = createSupplier("Proveedor pedidos pendientes");
+        StockProductDto product = createProduct("Producto pedidos pendientes", 20, 100);
+        supplierService.linkSupplier(product.productId(),
+                new ProductSupplierLinkRequestDto(supplier.supplierId(), new BigDecimal("2.50"), null));
+        var firstOrder = supplierOrderService.createOrder(new SupplierOrderCreateRequestDto(
+                supplier.supplierId(),
+                List.of(new SupplierOrderLineRequestDto(product.productId(), 30))));
+        var secondOrder = supplierOrderService.createOrder(new SupplierOrderCreateRequestDto(
+                supplier.supplierId(),
+                List.of(new SupplierOrderLineRequestDto(product.productId(), 70))));
+
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(product.productId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.uds()).isEqualTo(20);
+                    assertThat(row.pendingOrderUnits()).isEqualTo(100);
+                });
+
+        supplierOrderService.receiveOrder(firstOrder.orderId(), "admin");
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(product.productId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.uds()).isEqualTo(50);
+                    assertThat(row.pendingOrderUnits()).isEqualTo(70);
+                    assertThat(row.status()).isEqualTo("ORDERED");
+                });
+        supplierOrderService.updateOrder(secondOrder.orderId(),
+                new SupplierOrderUpdateRequestDto("Cancelado", null));
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(product.productId()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.uds()).isEqualTo(50);
+                    assertThat(row.pendingOrderUnits()).isZero();
+                    assertThat(row.status()).isEqualTo("REORDER");
+                });
+    }
+
+    @Test
+    void receivingEndpointIsRestrictedToAdministrators() throws Exception {
+        mockMvc.perform(post("/api/supplier-orders/999999/receive")
+                        .header(HttpHeaders.AUTHORIZATION, workerAuthorization()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cancelledOrderCannotBeReceivedOrReversed() throws Exception {
+        var supplier = createSupplier("Proveedor pedido cancelado");
+        StockProductDto product = createProduct("Producto pedido cancelado", 20, 100);
+        supplierService.linkSupplier(product.productId(),
+                new ProductSupplierLinkRequestDto(supplier.supplierId(), new BigDecimal("3.50"), null));
+        var order = supplierOrderService.createOrder(new SupplierOrderCreateRequestDto(
+                supplier.supplierId(),
+                List.of(new SupplierOrderLineRequestDto(product.productId(), 50))));
+        supplierOrderService.updateOrder(order.orderId(),
+                new SupplierOrderUpdateRequestDto("Cancelado", null));
+
+        mockMvc.perform(post("/api/supplier-orders/" + order.orderId() + "/receive")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/supplier-orders/" + order.orderId() + "/undo-receipt")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization()))
+                .andExpect(status().isConflict());
+        assertStock(product.productId(), 20, 0);
+    }
+
     private com.campusdual.cd2026mnd1g1.api.dto.SupplierDto createSupplier(String name) {
         return supplierService.createSupplier(
                 new SupplierUpsertRequestDto(name, null, null, null, true));
@@ -204,16 +376,31 @@ class SupplierManagementIT {
     }
 
     private StockProductDto createProduct(String name) {
+        return createProduct(name, 0, 0);
+    }
+
+    private StockProductDto createProduct(String name, int initialUnits, int minimumStock) {
         String key = UUID.randomUUID().toString();
         return stockService.createProduct(new StockCreateRequestDto(
                 name,
                 "CONSUMABLE",
-                0,
-                0,
+                initialUnits,
+                minimumStock,
                 "Test product",
                 null,
                 Set.of(),
                 key), "admin");
+    }
+
+    private void assertStock(Long productId, int expectedStock, int expectedPending) {
+        assertThat(stockService.findStock().products())
+                .filteredOn(row -> row.productId().equals(productId))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.uds()).isEqualTo(expectedStock);
+                    assertThat(row.warehouseUnits()).isEqualTo(expectedStock);
+                    assertThat(row.pendingOrderUnits()).isEqualTo(expectedPending);
+                });
     }
 
     private String adminAuthorization() {

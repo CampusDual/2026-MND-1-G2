@@ -26,6 +26,20 @@ public interface StockService {
             String actorUsername,
             Long workerId);
 
+    /** Registra en una transacción la entrada de stock originada por la recepción de un pedido. */
+    StockMovementDto recordSupplierOrderReceipt(
+            Long orderId,
+            Long productId,
+            Integer quantity,
+            String actorUsername);
+
+    /** Revierte en una transacción la entrada de stock originada por la recepción de un pedido. */
+    StockMovementDto reverseSupplierOrderReceipt(
+            Long orderId,
+            Long productId,
+            Integer quantity,
+            String actorUsername);
+
     default StockMovementDto createMovement(
             Long productId,
             StockMovementCreateRequestDto request,

@@ -14,6 +14,7 @@ public record StockMovementDto(
         String actorUsername,
         Long workerId,
         Long serviceRequestId,
+        Long supplierOrderId,
         Integer previousWarehouse,
         Integer previousLaundry,
         Integer previousTotal,

@@ -28,14 +28,14 @@
           <strong>{{ summary.correctProducts }}</strong>
           <small>productos</small>
         </article>
-        <article class="summary-card soon">
-          <span>Reponer pronto</span>
-          <strong>{{ summary.reorderSoonProducts }}</strong>
-          <small>productos</small>
-        </article>
         <article class="summary-card reorder">
           <span>Reponer</span>
           <strong>{{ summary.reorderProducts }}</strong>
+          <small>productos</small>
+        </article>
+        <article class="summary-card ordered">
+          <span>Pedido</span>
+          <strong>{{ summary.orderedProducts }}</strong>
           <small>productos</small>
         </article>
       </section>
@@ -59,8 +59,8 @@
         <select [(ngModel)]="statusFilter">
           <option value="ALL">Todos</option>
           <option value="CORRECT">Correcto</option>
-          <option value="REORDER_SOON">Reponer pronto</option>
           <option value="REORDER">Reponer</option>
+          <option value="ORDERED">Pedido</option>
         </select>
       </label>
       <label class="attention-filter">
@@ -147,6 +147,7 @@
               <th>En lavandería</th>
               <th>Total</th>
               <th>Stock mínimo</th>
+              <th>Uds. pedidas</th>
               <th>Estado</th>
               <th>Acciones</th>
             </tr>
@@ -166,12 +167,13 @@
                 <td>{{ product.stockType === 'CONSUMABLE' ? '—' : product.laundryUnits }}</td>
                 <td class="numeric-cell">{{ product.uds }}</td>
                 <td>{{ product.minimumStock }}</td>
+                <td>{{ product.pendingOrderUnits }}</td>
                 <td>
                   <span
                     class="status-badge"
                     [class.correct]="product.status === 'CORRECT'"
-                    [class.reorder-soon]="product.status === 'REORDER_SOON'"
-                    [class.reorder]="product.status === 'REORDER'">
+                    [class.reorder]="product.status === 'REORDER'"
+                    [class.ordered]="product.status === 'ORDERED'">
                     {{ statusLabel(product.status) }}
                   </span>
                 </td>
@@ -188,7 +190,7 @@
               @if (selectedProduct?.productId === product.productId
                 || (showEditor && editingProduct?.productId === product.productId)) {
                 <tr class="product-expansion-row">
-                  <td colspan="8" class="product-expansion-cell">
+                  <td colspan="9" class="product-expansion-cell">
                     @if (showEditor && editingProduct?.productId === product.productId) {
                       <ng-container *ngTemplateOutlet="productEditor"></ng-container>
                     } @else {
@@ -208,21 +210,6 @@
                         </div>
 
                         <div class="detail-grid">
-                          @if (isAdmin) {
-                            <div>
-                              <h3>Registrar entrada de stock</h3>
-                              <p>Las unidades se añadirán al almacén; la operación quedará en el historial.</p>
-                              <form class="entry-form" (ngSubmit)="registerEntry()">
-                                <label>
-                                  <span>Unidades recibidas</span>
-                                  <input type="number" name="entryQuantity" [(ngModel)]="entryQuantity" min="1" step="1" required>
-                                </label>
-                                <button type="submit" class="primary-button" [disabled]="isRegisteringEntry">
-                                  {{ isRegisteringEntry ? 'Registrando...' : 'Registrar entrada' }}
-                                </button>
-                              </form>
-                            </div>
-                          }
                           <div>
                             <h3>Historial de movimientos</h3>
                             @if (movements.length === 0) {
@@ -236,6 +223,9 @@
                                       <span>{{ movement.quantity }} uds.</span>
                                     </div>
                                     <small>{{ movement.createdAt | date:'short' }} · {{ movement.actorUsername }}</small>
+                                    @if (movement.supplierOrderId) {
+                                      <small>Pedido #{{ movement.supplierOrderId }}</small>
+                                    }
                                     <small>
                                       Antes {{ movement.previousWarehouse }} almacén / {{ movement.previousLaundry }} lavandería /
                                       {{ movement.previousTotal }} total
@@ -347,7 +337,7 @@
               }
               @if (inventorySupplierProductId === product.productId) {
                 <tr>
-                  <td colspan="8">
+                  <td colspan="9">
                     @if (isLoadingInventoryProductSuppliers) {
                       <p class="loading">Cargando proveedores asociados...</p>
                     } @else if (inventoryProductSuppliersError) {
@@ -750,20 +740,8 @@
                           @if (isLoadingSupplierOrders) {
                             <p class="loading">Cargando necesidades y pedidos...</p>
                           } @else if (supplierNeedsFor(supplier.supplierId).length === 0) {
-                            @if (supplierNeedsAlreadyOrderedFor(supplier.supplierId).length > 0) {
-                              <p class="message error-message" role="status">
-                                No hay productos pendientes de reposición: todos los productos con necesidad ya tienen un pedido activo.
-                              </p>
-                            } @else {
-                              <p class="empty">No hay productos pendientes de reposición</p>
-                            }
+                            <p class="empty">No hay productos pendientes de reposición</p>
                           } @else {
-                            @if (supplierNeedsAlreadyOrderedFor(supplier.supplierId).length > 0) {
-                              <p class="message error-message" role="status">
-                                {{ supplierNeedsAlreadyOrderedFor(supplier.supplierId).length }}
-                                producto(s) con pedido activo se han excluido de esta lista.
-                              </p>
-                            }
                             <div class="table-wrapper supplier-needs-table">
                               <table>
                                 <thead><tr><th>Producto</th><th>Unidades a pedir</th></tr></thead>
@@ -782,7 +760,7 @@
                                 </tbody>
                               </table>
                             </div>
-                            <p class="help">Los productos con un pedido activo no se pueden volver a incluir hasta cerrar ese pedido.</p>
+                            <p class="help">Las unidades solicitadas solo se incorporan al stock al confirmar su recepción.</p>
                             <div class="form-actions">
                               <button type="button" class="primary-button"
                                 [disabled]="isCreatingSupplierOrder || !hasAvailableSupplierNeeds(supplier.supplierId)"
@@ -849,18 +827,45 @@
                     @if (selectedSupplierOrderId === order.orderId) {
                       <tr class="supplier-order-expansion">
                         <td colspan="5">
-                          <h3>Pedido #{{ order.orderId }} · {{ order.supplierName }}</h3>
-                          <p>Creado {{ order.creationDate | date:'medium' }} · Estado: {{ order.status }}</p>
-                          <div class="table-wrapper">
-                            <table>
-                              <thead><tr><th>Producto</th><th>Cantidad</th></tr></thead>
-                              <tbody>
-                                @for (line of order.lines; track line.productId) {
-                                  <tr><td>{{ line.productName }}</td><td>{{ line.quantity }}</td></tr>
-                                }
-                              </tbody>
-                            </table>
-                          </div>
+                          <section class="order-detail">
+                            <header class="order-detail-header">
+                              <div>
+                                <span class="order-number">Pedido #{{ order.orderId }}</span>
+                                <h3>{{ order.supplierName }}</h3>
+                              </div>
+                              <label class="receipt-toggle"
+                                [class.is-received]="order.status === 'Recibido'"
+                                [attr.for]="'received-' + order.orderId">
+                                <span>Recibido</span>
+                                <input [id]="'received-' + order.orderId" type="checkbox" role="switch"
+                                  [checked]="order.status === 'Recibido'"
+                                  [disabled]="order.status === 'Cancelado'
+                                    || isReceivingSupplierOrderId === order.orderId"
+                                  (change)="toggleSupplierOrderReceipt(order)">
+                                <span class="toggle-track" aria-hidden="true"></span>
+                              </label>
+                            </header>
+                            <p class="order-created">
+                              Creado {{ order.creationDate | date:'medium' }} · Estado: {{ order.status }}
+                            </p>
+                            @if (order.receivedAt) {
+                              <p class="receipt-message">
+                                Recibido {{ order.receivedAt | date:'medium' }} · desactiva el interruptor para deshacerlo.
+                              </p>
+                            } @else if (order.status === 'Cancelado') {
+                              <p class="receipt-message">Este pedido está cancelado y no puede recibirse.</p>
+                            }
+                            <div class="order-lines-table">
+                              <table>
+                                <thead><tr><th>Producto</th><th>Cantidad</th></tr></thead>
+                                <tbody>
+                                  @for (line of order.lines; track line.productId) {
+                                    <tr><td>{{ line.productName }}</td><td>{{ line.quantity }}</td></tr>
+                                  }
+                                </tbody>
+                              </table>
+                            </div>
+                          </section>
                         </td>
                       </tr>
                     }

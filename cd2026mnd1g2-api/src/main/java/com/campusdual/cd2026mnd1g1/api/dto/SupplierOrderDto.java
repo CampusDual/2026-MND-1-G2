@@ -11,6 +11,7 @@ public record SupplierOrderDto(
         String status,
         LocalDateTime creationDate,
         LocalDate deliveryDate,
+        LocalDateTime receivedAt,
         List<SupplierOrderLineDto> lines
 ) {
 }

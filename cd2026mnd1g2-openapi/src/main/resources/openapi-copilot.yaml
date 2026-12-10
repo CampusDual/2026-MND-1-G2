@@ -959,7 +959,7 @@ paths:
     post:
       tags: [Supplier orders]
       summary: Crea una orden de un proveedor (solo ROLE_ADMIN)
-      description: La fecha de creación y estado Pendiente se asignan en servidor. Cada producto debe estar asociado al proveedor; un producto no puede figurar en más de una orden no terminal. No actualiza el stock.
+      description: La fecha de creación y estado Pendiente se asignan en servidor. Cada producto debe estar asociado al proveedor. Las cantidades se suman entre pedidos activos y la creación no actualiza el stock.
       requestBody:
         required: true
         content:
@@ -992,6 +992,52 @@ paths:
       responses:
         '200':
           description: Orden actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/supplier-orders/{orderId}/receive:
+    post:
+      tags: [Supplier orders]
+      summary: Confirma la recepción física de un pedido (solo ROLE_ADMIN)
+      description: >
+        Recibe todos los productos del pedido, incrementa únicamente el stock de almacén,
+        registra un movimiento por producto y marca el pedido como Recibido en una única
+        transacción. Los pedidos recibidos o cancelados no se pueden volver a recibir.
+      parameters:
+        - { in: path, name: orderId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Pedido recibido con fecha y hora de recepción
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierOrderDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
+  /api/supplier-orders/{orderId}/undo-receipt:
+    post:
+      tags: [Supplier orders]
+      summary: Deshace la recepción de un pedido (solo ROLE_ADMIN)
+      description: >
+        Resta las cantidades recibidas del almacén, registra movimientos inversos y devuelve
+        el pedido a Pendiente atómicamente. Solo es posible si las unidades siguen disponibles
+        en almacén; pedidos cancelados o sin recepción registrada no se pueden revertir.
+      parameters:
+        - { in: path, name: orderId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Pedido devuelto al estado Pendiente
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SupplierOrderDto' }
@@ -1614,7 +1660,7 @@ components:
       type: object
       required: [status]
       properties:
-        status: { type: string, enum: [Pendiente, Aceptado, Enviado, Recibido, Cancelado] }
+        status: { type: string, enum: [Pendiente, Aceptado, Enviado, Cancelado] }
         deliveryDate: { type: string, format: date, nullable: true }
     SupplierOrderLineDto:
       type: object
@@ -1625,7 +1671,7 @@ components:
         quantity: { type: integer, minimum: 1 }
     SupplierOrderDto:
       type: object
-      required: [orderId, supplierId, supplierName, status, creationDate, lines]
+      required: [orderId, supplierId, supplierName, status, creationDate, receivedAt, lines]
       properties:
         orderId: { type: integer, format: int64, minimum: 1 }
         supplierId: { type: integer, format: int64, minimum: 1 }
@@ -1633,6 +1679,7 @@ components:
         status: { type: string, enum: [Pendiente, Aceptado, Enviado, Recibido, Cancelado] }
         creationDate: { type: string, format: date-time, description: Fecha y hora local asignadas automáticamente por el servidor en formato ISO 8601 }
         deliveryDate: { type: string, format: date, nullable: true }
+        receivedAt: { type: string, format: date-time, nullable: true, description: Fecha y hora en que el administrador confirmó la recepción }
         lines:
           type: array
           minItems: 1
@@ -1752,6 +1799,7 @@ components:
         - name
         - stockType
         - uds
+        - pendingOrderUnits
         - warehouseUnits
         - laundryUnits
         - minimumStock
@@ -1761,12 +1809,13 @@ components:
         productId: { type: integer, format: int64, minimum: 1 }
         name: { type: string, minLength: 1, maxLength: 160 }
         uds: { type: integer, minimum: 0 }
+        pendingOrderUnits: { type: integer, minimum: 0, description: Suma de unidades de líneas en pedidos Pendiente, Aceptado o Enviado }
         description: { type: string, maxLength: 255, nullable: true }
         stockType: { type: string, enum: [CONSUMABLE, REUSABLE] }
         warehouseUnits: { type: integer, minimum: 0 }
         laundryUnits: { type: integer, minimum: 0 }
         minimumStock: { type: integer, minimum: 0 }
-        status: { type: string, enum: [CORRECT, REORDER_SOON, REORDER] }
+        status: { type: string, enum: [CORRECT, REORDER, ORDERED], description: CORRECT cuando el stock disponible alcanza el mínimo; REORDER cuando es inferior sin pedidos pendientes; ORDERED cuando hay unidades pendientes de recepción }
         subcategoryId: { type: integer, format: int64, minimum: 1, nullable: true }
         subcategoryName: { type: string, nullable: true }
         subcategoryIds:
@@ -1783,16 +1832,16 @@ components:
         - products
         - differentProducts
         - correctProducts
-        - reorderSoonProducts
         - reorderProducts
+        - orderedProducts
       properties:
         products:
           type: array
           items: { $ref: '#/components/schemas/StockProductDto' }
         differentProducts: { type: integer, minimum: 0 }
         correctProducts: { type: integer, minimum: 0 }
-        reorderSoonProducts: { type: integer, minimum: 0 }
         reorderProducts: { type: integer, minimum: 0 }
+        orderedProducts: { type: integer, minimum: 0 }
     WorkerCreateDto:
       type: object
       required: [name, password, department]
@@ -1880,7 +1929,7 @@ components:
         movementId: { type: integer, format: int64, minimum: 1 }
         productId: { type: integer, format: int64, minimum: 1 }
         productName: { type: string }
-        movementType: { type: string, enum: [STOCK_ENTRY, CONSUMPTION, TO_LAUNDRY, FROM_LAUNDRY, DISPOSAL] }
+        movementType: { type: string, enum: [STOCK_ENTRY, CONSUMPTION, TO_LAUNDRY, FROM_LAUNDRY, DISPOSAL, LAUNDRY_PENDING_TO_WASHING, LAUNDRY_WASHING_TO_CLEAN, LAUNDRY_CLEAN_TO_WAREHOUSE, DELIVERY_TO_CABIN, COLLECTION_TO_LAUNDRY, COLLECTION_TO_DISPOSAL, ORDER_RECEIPT, ORDER_RECEIPT_REVERSAL] }
         quantity: { type: integer, minimum: 1 }
         sourceState: { type: string, enum: [WAREHOUSE, LAUNDRY], nullable: true }
         reason: { type: string, nullable: true }
@@ -1888,6 +1937,7 @@ components:
         actorUsername: { type: string, minLength: 1, maxLength: 120 }
         workerId: { type: integer, format: int64, minimum: 1, nullable: true }
         serviceRequestId: { type: integer, format: int64, minimum: 0, nullable: true }
+        supplierOrderId: { type: integer, format: int64, minimum: 1, nullable: true }
         previousWarehouse: { type: integer, minimum: 0 }
         previousLaundry: { type: integer, minimum: 0 }
         previousTotal: { type: integer, minimum: 0 }

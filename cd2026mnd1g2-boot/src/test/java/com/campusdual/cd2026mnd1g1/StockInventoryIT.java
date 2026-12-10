@@ -262,13 +262,13 @@ class StockInventoryIT {
     @Test
     void consumableEntriesAndMinimumStockChangesArePersistedWithoutChangingTypeOrCounts() {
         StockProductDto product = createProduct("CONSUMABLE", 100, 100);
-        assertThat(product.status()).isEqualTo("REORDER");
+        assertThat(product.status()).isEqualTo("CORRECT");
 
         stockService.updateProduct(product.productId(),
                 new StockUpdateRequestDto("Updated " + product.name(), "Updated description", 80));
         assertThat(stockService.findStock().products().stream()
                 .filter(row -> row.productId().equals(product.productId()))
-                .findFirst().orElseThrow().status()).isEqualTo("REORDER_SOON");
+                .findFirst().orElseThrow().status()).isEqualTo("CORRECT");
         stockService.updateProduct(product.productId(),
                 new StockUpdateRequestDto("Updated " + product.name(), "Updated description", 79));
         assertThat(stockService.findStock().products().stream()

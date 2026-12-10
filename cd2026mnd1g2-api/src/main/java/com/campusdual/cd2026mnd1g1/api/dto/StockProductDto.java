@@ -8,6 +8,7 @@ public record StockProductDto(
         String description,
         String stockType,
         Integer uds,
+        Integer pendingOrderUnits,
         Integer warehouseUnits,
         Integer laundryUnits,
         Integer minimumStock,

@@ -13,16 +13,22 @@ import com.campusdual.cd2026mnd1g1.model.entity.RequestSubcategoryEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.ServiceRequestEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.StockEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.StockMovementEntity;
+import com.campusdual.cd2026mnd1g1.model.entity.SupplierOrderEntity;
+import com.campusdual.cd2026mnd1g1.model.entity.SupplierOrderLineEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.WorkerEntity;
 import com.campusdual.cd2026mnd1g1.model.exception.RequestConflictException;
 import com.campusdual.cd2026mnd1g1.model.exception.ServiceRequestNotFoundException;
 import com.campusdual.cd2026mnd1g1.model.exception.StockInsufficientException;
 import com.campusdual.cd2026mnd1g1.model.exception.StockProductNotFoundException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierConflictException;
+import com.campusdual.cd2026mnd1g1.model.exception.SupplierOrderNotFoundException;
 import com.campusdual.cd2026mnd1g1.model.exception.WorkerNotFoundException;
 import com.campusdual.cd2026mnd1g1.model.repository.RequestSubcategoryRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.ServiceRequestRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.StockMovementRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.StockRepository;
+import com.campusdual.cd2026mnd1g1.model.repository.SupplierOrderLineRepository;
+import com.campusdual.cd2026mnd1g1.model.repository.SupplierOrderRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.WorkerRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +37,12 @@ import org.springframework.context.ApplicationEventPublisher;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.LinkedHashSet;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -48,11 +57,16 @@ public class StockServiceImpl implements StockService {
     private static final String WAREHOUSE = "WAREHOUSE";
     private static final String LAUNDRY = "LAUNDRY";
     private static final String CORRECT = "CORRECT";
-    private static final String REORDER_SOON = "REORDER_SOON";
     private static final String REORDER = "REORDER";
+    private static final String ORDERED = "ORDERED";
+    private static final String ORDER_RECEIPT = "ORDER_RECEIPT";
+    private static final String ORDER_RECEIPT_REVERSAL = "ORDER_RECEIPT_REVERSAL";
+    private static final Set<String> ACTIVE_ORDER_STATUSES = Set.of("Pendiente", "Aceptado", "Enviado");
 
     private final StockRepository stockRepository;
     private final StockMovementRepository movementRepository;
+    private final SupplierOrderLineRepository supplierOrderLineRepository;
+    private final SupplierOrderRepository supplierOrderRepository;
     private final RequestSubcategoryRepository subcategoryRepository;
     private final WorkerRepository workerRepository;
     private final ServiceRequestRepository requestRepository;
@@ -61,12 +75,16 @@ public class StockServiceImpl implements StockService {
     public StockServiceImpl(
             StockRepository stockRepository,
             StockMovementRepository movementRepository,
+            SupplierOrderLineRepository supplierOrderLineRepository,
+            SupplierOrderRepository supplierOrderRepository,
             RequestSubcategoryRepository subcategoryRepository,
             WorkerRepository workerRepository,
             ServiceRequestRepository requestRepository,
             ApplicationEventPublisher eventPublisher) {
         this.stockRepository = stockRepository;
         this.movementRepository = movementRepository;
+        this.supplierOrderLineRepository = supplierOrderLineRepository;
+        this.supplierOrderRepository = supplierOrderRepository;
         this.subcategoryRepository = subcategoryRepository;
         this.workerRepository = workerRepository;
         this.requestRepository = requestRepository;
@@ -83,13 +101,19 @@ public class StockServiceImpl implements StockService {
     @Override
     @Transactional(readOnly = true)
     public StockSummaryDto findStock() {
+        Map<Long, Integer> pendingUnitsByProduct = supplierOrderLineRepository
+                .findPendingUnitsByProduct(ACTIVE_ORDER_STATUSES).stream()
+                .collect(Collectors.toMap(
+                        SupplierOrderLineRepository.PendingOrderUnitsProjection::getProductId,
+                        row -> Math.toIntExact(row.getPendingUnits())));
         List<StockProductDto> products = stockRepository.findAllByActiveTrueOrderByNameAsc().stream()
-                .map(this::mapProduct)
+                .map(product -> mapProduct(product,
+                        pendingUnitsByProduct.getOrDefault(product.getProductId(), 0)))
                 .toList();
         long correct = products.stream().filter(product -> CORRECT.equals(product.status())).count();
-        long reorderSoon = products.stream().filter(product -> REORDER_SOON.equals(product.status())).count();
         long reorder = products.stream().filter(product -> REORDER.equals(product.status())).count();
-        return new StockSummaryDto(products, (long) products.size(), correct, reorderSoon, reorder);
+        long ordered = products.stream().filter(product -> ORDERED.equals(product.status())).count();
+        return new StockSummaryDto(products, (long) products.size(), correct, reorder, ordered);
     }
 
     @Override
@@ -387,6 +411,112 @@ public class StockServiceImpl implements StockService {
         return mapMovement(movement);
     }
 
+    @Override
+    public StockMovementDto recordSupplierOrderReceipt(
+            Long orderId,
+            Long productId,
+            Integer quantity,
+            String actorUsername) {
+        validateActor(actorUsername);
+        if (orderId == null || orderId <= 0 || productId == null || productId <= 0
+                || quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException("Los datos de recepción del pedido no son válidos");
+        }
+        SupplierOrderEntity order = supplierOrderRepository.findById(orderId)
+                .orElseThrow(() -> new SupplierOrderNotFoundException(orderId));
+        if (!ACTIVE_ORDER_STATUSES.contains(order.getStatus())) {
+            throw new SupplierConflictException("El pedido ya no admite entradas de stock");
+        }
+        int orderedQuantity = 0;
+        try {
+            for (SupplierOrderLineEntity line : order.getLines()) {
+                if (line.getProduct().getProductId().equals(productId)) {
+                    orderedQuantity = Math.addExact(orderedQuantity, line.getQuantity());
+                }
+            }
+        } catch (ArithmeticException exception) {
+            throw new SupplierConflictException("La cantidad total del pedido supera el límite permitido");
+        }
+        if (orderedQuantity != quantity) {
+            throw new SupplierConflictException("La cantidad recibida no coincide con las líneas del pedido");
+        }
+        StockEntity product = findProductForUpdate(productId);
+        int previousWarehouse = product.getWarehouseUnits();
+        int previousLaundry = product.getLaundryUnits();
+        int previousTotal = product.getUds();
+        int nextWarehouse = addUnits(previousWarehouse, quantity);
+        int nextTotal = addUnits(previousTotal, quantity);
+        product.setWarehouseUnits(nextWarehouse);
+        product.setUds(nextTotal);
+        stockRepository.save(product);
+
+        StockMovementEntity movement = saveMovement(
+                product, ORDER_RECEIPT, quantity, null, "Recepción del pedido #" + orderId,
+                actorUsername, null, null, order, newOrderMovementKey(orderId, productId),
+                previousWarehouse, previousLaundry, previousTotal,
+                nextWarehouse, previousLaundry, nextTotal);
+        publishStockUpdate(productId);
+        return mapMovement(movement);
+    }
+
+    @Override
+    public StockMovementDto reverseSupplierOrderReceipt(
+            Long orderId,
+            Long productId,
+            Integer quantity,
+            String actorUsername) {
+        validateActor(actorUsername);
+        if (orderId == null || orderId <= 0 || productId == null || productId <= 0
+                || quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException("Los datos de reversión de recepción no son válidos");
+        }
+        SupplierOrderEntity order = supplierOrderRepository.findById(orderId)
+                .orElseThrow(() -> new SupplierOrderNotFoundException(orderId));
+        if (!"Recibido".equals(order.getStatus()) || order.getReceivedAt() == null) {
+            throw new SupplierConflictException("El pedido no tiene una recepción activa que se pueda deshacer");
+        }
+        int orderedQuantity = 0;
+        try {
+            for (SupplierOrderLineEntity line : order.getLines()) {
+                if (line.getProduct().getProductId().equals(productId)) {
+                    orderedQuantity = Math.addExact(orderedQuantity, line.getQuantity());
+                }
+            }
+        } catch (ArithmeticException exception) {
+            throw new SupplierConflictException("La cantidad total del pedido supera el límite permitido");
+        }
+        if (orderedQuantity != quantity) {
+            throw new SupplierConflictException("La cantidad a revertir no coincide con las líneas del pedido");
+        }
+
+        StockEntity product = findProductForUpdate(productId);
+        int previousWarehouse = product.getWarehouseUnits();
+        int previousLaundry = product.getLaundryUnits();
+        int previousTotal = product.getUds();
+        if (previousWarehouse < quantity || previousTotal < quantity) {
+            throw new SupplierConflictException(
+                    "No se puede deshacer la recepción porque las unidades ya no están disponibles en almacén");
+        }
+        int nextWarehouse = previousWarehouse - quantity;
+        int nextTotal = previousTotal - quantity;
+        product.setWarehouseUnits(nextWarehouse);
+        product.setUds(nextTotal);
+        stockRepository.save(product);
+
+        StockMovementEntity movement = saveMovement(
+                product, ORDER_RECEIPT_REVERSAL, quantity, WAREHOUSE,
+                "Reversión de recepción del pedido #" + orderId,
+                actorUsername, null, null, order, newOrderMovementKey(orderId, productId),
+                previousWarehouse, previousLaundry, previousTotal,
+                nextWarehouse, previousLaundry, nextTotal);
+        publishStockUpdate(productId);
+        return mapMovement(movement);
+    }
+
+    private String newOrderMovementKey(Long orderId, Long productId) {
+        return "supplier-order:" + orderId + ":" + productId + ":" + UUID.randomUUID();
+    }
+
     /** Descuenta una entrega consumible al resolver la solicitud, dentro de su transacción. */
     @Override
     public void recordRequestConsumption(
@@ -464,7 +594,13 @@ public class StockServiceImpl implements StockService {
     }
 
     private StockProductDto mapProduct(StockEntity product) {
-        String status = stockStatus(product);
+        int pendingOrderUnits = Math.toIntExact(supplierOrderLineRepository
+                .sumPendingUnitsByProduct(product.getProductId(), ACTIVE_ORDER_STATUSES));
+        return mapProduct(product, pendingOrderUnits);
+    }
+
+    private StockProductDto mapProduct(StockEntity product, int pendingOrderUnits) {
+        String status = stockStatus(product, pendingOrderUnits);
         RequestSubcategoryEntity subcategory = product.getSubcategory();
         Set<Long> subcategoryIds = product.getSubcategories().stream()
                 .map(RequestSubcategoryEntity::getSubcategoryId)
@@ -475,6 +611,7 @@ public class StockServiceImpl implements StockService {
                 product.getDescription(),
                 product.getStockType(),
                 product.getUds(),
+                pendingOrderUnits,
                 product.getWarehouseUnits(),
                 product.getLaundryUnits(),
                 product.getMinimumStock(),
@@ -489,14 +626,17 @@ public class StockServiceImpl implements StockService {
                 product.getActive());
     }
 
-    private String stockStatus(StockEntity product) {
+    private String stockStatus(StockEntity product, int pendingOrderUnits) {
         int available = REUSABLE.equals(product.getStockType())
                 ? product.getWarehouseUnits() : product.getUds();
         int minimum = product.getMinimumStock();
-        if (available <= minimum) {
+        if (pendingOrderUnits > 0) {
+            return ORDERED;
+        }
+        if (available < minimum) {
             return REORDER;
         }
-        return (long) available * 4 > (long) minimum * 5 ? CORRECT : REORDER_SOON;
+        return CORRECT;
     }
 
     private StockMovementDto mapMovement(StockMovementEntity movement) {
@@ -514,6 +654,7 @@ public class StockServiceImpl implements StockService {
                 movement.getActorUsername(),
                 worker == null ? null : worker.getWorkerId(),
                 request == null ? null : request.getServiceRequestId(),
+                movement.getSupplierOrder() == null ? null : movement.getSupplierOrder().getOrderId(),
                 movement.getPreviousWarehouse(),
                 movement.getPreviousLaundry(),
                 movement.getPreviousTotal(),
@@ -538,6 +679,28 @@ public class StockServiceImpl implements StockService {
             int nextWarehouse,
             int nextLaundry,
             int nextTotal) {
+        return saveMovement(product, type, quantity, sourceState, reason, actorUsername, worker, request,
+                null, idempotencyKey, previousWarehouse, previousLaundry, previousTotal,
+                nextWarehouse, nextLaundry, nextTotal);
+    }
+
+    private StockMovementEntity saveMovement(
+            StockEntity product,
+            String type,
+            int quantity,
+            String sourceState,
+            String reason,
+            String actorUsername,
+            WorkerEntity worker,
+            ServiceRequestEntity request,
+            SupplierOrderEntity supplierOrder,
+            String idempotencyKey,
+            int previousWarehouse,
+            int previousLaundry,
+            int previousTotal,
+            int nextWarehouse,
+            int nextLaundry,
+            int nextTotal) {
         StockMovementEntity movement = new StockMovementEntity();
         movement.setProduct(product);
         movement.setMovementType(type);
@@ -548,6 +711,7 @@ public class StockServiceImpl implements StockService {
         movement.setActorUsername(actorUsername);
         movement.setWorker(worker);
         movement.setServiceRequest(request);
+        movement.setSupplierOrder(supplierOrder);
         movement.setIdempotencyKey(idempotencyKey);
         movement.setPreviousWarehouse(previousWarehouse);
         movement.setPreviousLaundry(previousLaundry);

@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { AuthService } from './auth.service';
 
 export type StockType = 'CONSUMABLE' | 'REUSABLE';
-export type StockStatus = 'CORRECT' | 'REORDER_SOON' | 'REORDER';
+export type StockStatus = 'CORRECT' | 'REORDER' | 'ORDERED';
 export type StockMovementType =
   | 'STOCK_ENTRY'
   | 'CONSUMPTION'
@@ -13,7 +13,9 @@ export type StockMovementType =
   | 'DISPOSAL'
   | 'DELIVERY_TO_CABIN'
   | 'COLLECTION_TO_LAUNDRY'
-  | 'COLLECTION_TO_DISPOSAL';
+  | 'COLLECTION_TO_DISPOSAL'
+  | 'ORDER_RECEIPT'
+  | 'ORDER_RECEIPT_REVERSAL';
 export type StockSourceState = 'WAREHOUSE' | 'LAUNDRY';
 
 export interface StockProduct {
@@ -22,6 +24,7 @@ export interface StockProduct {
   description: string | null;
   stockType: StockType;
   uds: number;
+  pendingOrderUnits: number;
   warehouseUnits: number;
   laundryUnits: number;
   minimumStock: number;
@@ -40,8 +43,8 @@ export interface StockSummary {
   products: StockProduct[];
   differentProducts: number;
   correctProducts: number;
-  reorderSoonProducts: number;
   reorderProducts: number;
+  orderedProducts: number;
 }
 
 export interface StockCreateRequest {
@@ -83,6 +86,7 @@ export interface StockMovement {
   actorUsername: string;
   workerId: number | null;
   serviceRequestId: number | null;
+  supplierOrderId: number | null;
   previousWarehouse: number;
   previousLaundry: number;
   previousTotal: number;

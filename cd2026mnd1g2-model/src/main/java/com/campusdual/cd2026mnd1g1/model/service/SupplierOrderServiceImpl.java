@@ -7,7 +7,9 @@ import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderLineDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderUpdateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.event.StockUpdatedEvent;
 import com.campusdual.cd2026mnd1g1.api.service.SupplierOrderService;
+import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import com.campusdual.cd2026mnd1g1.model.entity.ProductSupplierEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.RoleEntity;
 import com.campusdual.cd2026mnd1g1.model.entity.StockEntity;
@@ -26,50 +28,60 @@ import com.campusdual.cd2026mnd1g1.model.repository.SupplierOrderLineRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.SupplierOrderRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.SupplierRepository;
 import com.campusdual.cd2026mnd1g1.model.repository.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.Map;
 
 @Service
 @Transactional
 public class SupplierOrderServiceImpl implements SupplierOrderService {
     private static final String PROVIDER_ROLE = "ROLE_PROVIDER";
-    private static final Set<String> STATUSES = Set.of(
-            "Pendiente", "Aceptado", "Enviado", "Recibido", "Cancelado");
+    private static final Set<String> UPDATABLE_STATUSES = Set.of(
+            "Pendiente", "Aceptado", "Enviado", "Cancelado");
+    private static final Set<String> ACTIVE_STATUSES = Set.of("Pendiente", "Aceptado", "Enviado");
     private static final Set<String> TERMINAL_STATUSES = Set.of("Recibido", "Cancelado");
 
     private final SupplierRepository supplierRepository;
     private final SupplierOrderRepository orderRepository;
     private final SupplierOrderLineRepository lineRepository;
+    private final StockService stockService;
     private final ProductSupplierRepository productSupplierRepository;
     private final StockRepository stockRepository;
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
     public SupplierOrderServiceImpl(
             SupplierRepository supplierRepository,
             SupplierOrderRepository orderRepository,
             SupplierOrderLineRepository lineRepository,
+            StockService stockService,
             ProductSupplierRepository productSupplierRepository,
             StockRepository stockRepository,
             UserRepository userRepository,
             RoleRepository roleRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher eventPublisher) {
         this.supplierRepository = supplierRepository;
         this.orderRepository = orderRepository;
         this.lineRepository = lineRepository;
+        this.stockService = stockService;
         this.productSupplierRepository = productSupplierRepository;
         this.stockRepository = stockRepository;
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -142,9 +154,6 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
                 throw new SupplierConflictException(
                         "Solo se pueden solicitar productos cuyo stock esté por debajo del mínimo");
             }
-            if (lineRepository.existsInActiveOrder(line.productId(), TERMINAL_STATUSES)) {
-                throw new SupplierConflictException("El producto ya aparece en una orden activa");
-            }
         }
 
         SupplierOrderEntity order = new SupplierOrderEntity();
@@ -161,7 +170,9 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
             line.setQuantity(requestedLine.quantity());
             order.getLines().add(line);
         }
-        return mapOrder(orderRepository.saveAndFlush(order));
+        SupplierOrderEntity savedOrder = orderRepository.saveAndFlush(order);
+        publishOrderInventoryUpdates(savedOrder);
+        return mapOrder(savedOrder);
     }
 
     @Override
@@ -188,7 +199,7 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
         SupplierEntity supplier = supplierRepository.findByUserUsername(username)
                 .orElseThrow(() -> new SupplierNotFoundException(
                         "La cuenta autenticada no está vinculada a un proveedor"));
-        SupplierOrderEntity order = findOrder(orderId);
+        SupplierOrderEntity order = findOrderForUpdate(orderId);
         if (!order.getSupplier().getSupplierId().equals(supplier.getSupplierId())) {
             throw new SupplierOrderNotFoundException(orderId);
         }
@@ -197,7 +208,72 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
 
     @Override
     public SupplierOrderDto updateOrder(Long orderId, SupplierOrderUpdateRequestDto request) {
-        return applyUpdate(findOrder(orderId), request);
+        return applyUpdate(findOrderForUpdate(orderId), request);
+    }
+
+    @Override
+    public SupplierOrderDto receiveOrder(Long orderId, String actorUsername) {
+        if (actorUsername == null || actorUsername.isBlank()) {
+            throw new IllegalArgumentException("El usuario que confirma la recepción no es válido");
+        }
+        SupplierOrderEntity order = findOrderForUpdate(orderId);
+        if (!ACTIVE_STATUSES.contains(order.getStatus())) {
+            throw new SupplierConflictException("No se puede recibir una orden recibida o cancelada");
+        }
+
+        Map<Long, Integer> quantitiesByProduct = new TreeMap<>();
+        for (SupplierOrderLineEntity line : order.getLines()) {
+            try {
+                quantitiesByProduct.merge(
+                        line.getProduct().getProductId(), line.getQuantity(), Math::addExact);
+            } catch (ArithmeticException exception) {
+                throw new IllegalArgumentException(
+                        "La cantidad total de una línea del pedido supera el límite permitido", exception);
+            }
+        }
+        if (quantitiesByProduct.isEmpty()) {
+            throw new SupplierConflictException("No se puede recibir un pedido sin líneas");
+        }
+        for (Map.Entry<Long, Integer> productQuantity : quantitiesByProduct.entrySet()) {
+            stockService.recordSupplierOrderReceipt(
+                    order.getOrderId(), productQuantity.getKey(), productQuantity.getValue(), actorUsername);
+        }
+        order.setStatus("Recibido");
+        order.setReceivedAt(LocalDateTime.now());
+        return mapOrder(orderRepository.saveAndFlush(order));
+    }
+
+    @Override
+    public SupplierOrderDto undoReceipt(Long orderId, String actorUsername) {
+        if (actorUsername == null || actorUsername.isBlank()) {
+            throw new IllegalArgumentException("El usuario que deshace la recepción no es válido");
+        }
+        SupplierOrderEntity order = findOrderForUpdate(orderId);
+        if (!"Recibido".equals(order.getStatus()) || order.getReceivedAt() == null) {
+            throw new SupplierConflictException("El pedido no tiene una recepción activa que se pueda deshacer");
+        }
+
+        Map<Long, Integer> quantitiesByProduct = new TreeMap<>();
+        for (SupplierOrderLineEntity line : order.getLines()) {
+            try {
+                quantitiesByProduct.merge(
+                        line.getProduct().getProductId(), line.getQuantity(), Math::addExact);
+            } catch (ArithmeticException exception) {
+                throw new IllegalArgumentException(
+                        "La cantidad total de una línea del pedido supera el límite permitido", exception);
+            }
+        }
+        if (quantitiesByProduct.isEmpty()) {
+            throw new SupplierConflictException("No se puede deshacer la recepción de un pedido sin líneas");
+        }
+        for (Map.Entry<Long, Integer> productQuantity : quantitiesByProduct.entrySet()) {
+            stockService.reverseSupplierOrderReceipt(
+                    order.getOrderId(), productQuantity.getKey(), productQuantity.getValue(), actorUsername);
+        }
+        order.setStatus("Pendiente");
+        order.setReceivedAt(null);
+        SupplierOrderDto updatedOrder = mapOrder(orderRepository.saveAndFlush(order));
+        return updatedOrder;
     }
 
     @Override
@@ -222,7 +298,7 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
     }
 
     private SupplierOrderDto applyUpdate(SupplierOrderEntity order, SupplierOrderUpdateRequestDto request) {
-        if (request == null || !STATUSES.contains(request.status())) {
+        if (request == null || !UPDATABLE_STATUSES.contains(request.status())) {
             throw new IllegalArgumentException("El estado de la orden no es válido");
         }
         if (TERMINAL_STATUSES.contains(order.getStatus())) {
@@ -232,9 +308,21 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
                 && request.deliveryDate().isBefore(order.getCreationDate().toLocalDate())) {
             throw new IllegalArgumentException("La fecha de entrega no puede ser anterior a la creación");
         }
+        String previousStatus = order.getStatus();
         order.setStatus(request.status());
         order.setDeliveryDate(request.deliveryDate());
-        return mapOrder(orderRepository.save(order));
+        SupplierOrderEntity updatedOrder = orderRepository.save(order);
+        if (!previousStatus.equals(updatedOrder.getStatus())) {
+            publishOrderInventoryUpdates(updatedOrder);
+        }
+        return mapOrder(updatedOrder);
+    }
+
+    private void publishOrderInventoryUpdates(SupplierOrderEntity order) {
+        order.getLines().stream()
+                .map(line -> line.getProduct().getProductId())
+                .distinct()
+                .forEach(productId -> eventPublisher.publishEvent(new StockUpdatedEvent(productId)));
     }
 
     private SupplierEntity findSupplier(Long supplierId) {
@@ -245,11 +333,11 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
                 .orElseThrow(() -> new SupplierNotFoundException(supplierId));
     }
 
-    private SupplierOrderEntity findOrder(Long orderId) {
+    private SupplierOrderEntity findOrderForUpdate(Long orderId) {
         if (orderId == null || orderId <= 0) {
             throw new IllegalArgumentException("El id de la orden debe ser mayor que cero");
         }
-        return orderRepository.findDetailedById(orderId)
+        return orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new SupplierOrderNotFoundException(orderId));
     }
 
@@ -265,6 +353,6 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
                 .toList();
         return new SupplierOrderDto(order.getOrderId(), order.getSupplier().getSupplierId(),
                 order.getSupplier().getName(), order.getStatus(), order.getCreationDate(),
-                order.getDeliveryDate(), lines);
+                order.getDeliveryDate(), order.getReceivedAt(), lines);
     }
 }

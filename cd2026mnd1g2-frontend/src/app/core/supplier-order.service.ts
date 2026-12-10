@@ -41,6 +41,7 @@ export interface SupplierOrder {
   status: string;
   creationDate: string;
   deliveryDate: string | null;
+  receivedAt: string | null;
   lines: SupplierOrderLine[];
 }
 
@@ -88,6 +89,18 @@ export class SupplierOrderService {
     return this.http.patch<SupplierOrder>(`/api/supplier-orders/${orderId}`, request, {
       headers: this.headers()
     });
+  }
+
+  confirmReceipt(orderId: number): Observable<SupplierOrder> {
+    return this.http.post<SupplierOrder>(
+      `/api/supplier-orders/${orderId}/receive`, null, { headers: this.headers() }
+    );
+  }
+
+  undoReceipt(orderId: number): Observable<SupplierOrder> {
+    return this.http.post<SupplierOrder>(
+      `/api/supplier-orders/${orderId}/undo-receipt`, null, { headers: this.headers() }
+    );
   }
 
   updateProviderOrder(orderId: number, request: SupplierOrderUpdate): Observable<SupplierOrder> {

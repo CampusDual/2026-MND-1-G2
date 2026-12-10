@@ -53,7 +53,6 @@ export class StockComponent implements OnInit, OnDestroy {
   editingProduct: StockProduct | null = null;
   isLoading = false;
   isSaving = false;
-  isRegisteringEntry = false;
   showEditor = false;
   searchTerm = '';
   typeFilter: StockType | 'ALL' = 'ALL';
@@ -69,7 +68,6 @@ export class StockComponent implements OnInit, OnDestroy {
   formDescription = '';
   formSubcategoryId: number | null = null;
   formSubcategoryIds: number[] = [];
-  entryQuantity = 1;
   supplierSummary: SupplierSummary | null = null;
   suppliers: Supplier[] = [];
   supplierNeeds: SupplierNeed[] = [];
@@ -84,6 +82,7 @@ export class StockComponent implements OnInit, OnDestroy {
   isLoadingSupplierAccount = false;
   isLoadingSupplierOrders = false;
   isCreatingSupplierOrder = false;
+  isReceivingSupplierOrderId: number | null = null;
   isProvisioningSupplierAccount = false;
   supplierProductIdsBySupplier = new Map<number, Set<number>>();
   selectedSupplier: Supplier | null = null;
@@ -284,13 +283,14 @@ export class StockComponent implements OnInit, OnDestroy {
       if (this.isAdmin) {
         this.loadSupplierOrderData();
       }
+    } else {
+      this.loadStock();
     }
   }
 
   supplierNeedsFor(supplierId: number): SupplierNeed[] {
     return this.supplierNeeds.filter((need) =>
-      !need.alreadyOrdered
-      && need.suppliers.some((supplier) => supplier.supplierId === supplierId));
+      need.suppliers.some((supplier) => supplier.supplierId === supplierId));
   }
 
   supplierNeedsAlreadyOrderedFor(supplierId: number): SupplierNeed[] {
@@ -300,7 +300,7 @@ export class StockComponent implements OnInit, OnDestroy {
   }
 
   hasAvailableSupplierNeeds(supplierId: number): boolean {
-    return this.supplierNeedsFor(supplierId).some((need) => !need.alreadyOrdered);
+    return this.supplierNeedsFor(supplierId).length > 0;
   }
 
   toggleSupplierOrder(supplier: Supplier): void {
@@ -322,7 +322,6 @@ export class StockComponent implements OnInit, OnDestroy {
 
   createSupplierOrder(supplierId: number): void {
     const lines = this.supplierNeedsFor(supplierId)
-      .filter((need) => !need.alreadyOrdered)
       .map((need) => ({
         productId: need.productId,
         quantity: this.supplierOrderQuantityByProductId[need.productId]
@@ -340,6 +339,7 @@ export class StockComponent implements OnInit, OnDestroy {
       next: (order) => {
         this.isCreatingSupplierOrder = false;
         this.successMessage = `Pedido #${order.orderId} creado correctamente.`;
+        this.loadStock();
         this.loadSupplierOrderData();
       },
       error: (error: HttpErrorResponse) => {
@@ -348,6 +348,7 @@ export class StockComponent implements OnInit, OnDestroy {
           error,
           'No se pudo crear el pedido. Comprueba si alguno de los productos ya tiene un pedido activo.'
         );
+        this.loadStock();
         this.loadSupplierOrderData();
       }
     });
@@ -521,7 +522,6 @@ export class StockComponent implements OnInit, OnDestroy {
       this.editingProduct = null;
     }
     this.selectedProduct = product;
-    this.entryQuantity = 1;
     this.loadMovements(product.productId);
     this.loadProductSuppliers(product.productId);
   }
@@ -533,32 +533,33 @@ export class StockComponent implements OnInit, OnDestroy {
     this.showProductSupplierLink = false;
   }
 
-  registerEntry(): void {
-    if (!this.selectedProduct || !Number.isInteger(this.entryQuantity) || this.entryQuantity <= 0) {
-      this.errorMessage = 'La cantidad recibida debe ser un número entero positivo.';
+  toggleSupplierOrderReceipt(order: SupplierOrder): void {
+    if (!this.isAdmin || this.isReceivingSupplierOrderId !== null || order.status === 'Cancelado') {
       return;
     }
-    const productId = this.selectedProduct.productId;
-    this.isRegisteringEntry = true;
+    this.isReceivingSupplierOrderId = order.orderId;
     this.errorMessage = '';
     this.successMessage = '';
-    this.stockService.createMovement(productId, {
-      movementType: 'STOCK_ENTRY',
-      quantity: this.entryQuantity,
-      sourceState: null,
-      reason: null,
-      idempotencyKey: crypto.randomUUID(),
-      serviceRequestId: null
-    }).subscribe({
-      next: () => {
-        this.isRegisteringEntry = false;
-        this.successMessage = 'Entrada de stock registrada correctamente.';
+    const undoReceipt = order.status === 'Recibido';
+    const update$ = undoReceipt
+      ? this.supplierOrderService.undoReceipt(order.orderId)
+      : this.supplierOrderService.confirmReceipt(order.orderId);
+    update$.subscribe({
+      next: (updatedOrder) => {
+        this.isReceivingSupplierOrderId = null;
+        this.successMessage = undoReceipt
+          ? `Se ha deshecho la recepción del pedido #${updatedOrder.orderId}.`
+          : `Recepción del pedido #${updatedOrder.orderId} confirmada.`;
         this.loadStock();
-        this.loadMovements(productId);
+        this.loadSupplierOrderData();
       },
       error: (error: HttpErrorResponse) => {
-        this.isRegisteringEntry = false;
-        this.errorMessage = this.readError(error, 'No se ha podido registrar la entrada.');
+        this.isReceivingSupplierOrderId = null;
+        this.errorMessage = this.readError(error, undoReceipt
+          ? 'No se ha podido deshacer la recepción.'
+          : 'No se ha podido confirmar la recepción.');
+        this.loadStock();
+        this.loadSupplierOrderData();
       }
     });
   }
@@ -566,8 +567,8 @@ export class StockComponent implements OnInit, OnDestroy {
   statusLabel(status: StockStatus): string {
     const labels: Record<StockStatus, string> = {
       CORRECT: 'Correcto',
-      REORDER_SOON: 'Reponer pronto',
-      REORDER: 'Reponer'
+      REORDER: 'Reponer',
+      ORDERED: 'Pedido'
     };
     return labels[status];
   }
@@ -579,6 +580,8 @@ export class StockComponent implements OnInit, OnDestroy {
   movementLabel(type: string): string {
     const labels: Record<string, string> = {
       STOCK_ENTRY: 'Entrada de stock',
+      ORDER_RECEIPT: 'Recepción de pedido',
+      ORDER_RECEIPT_REVERSAL: 'Reversión de recepción',
       CONSUMPTION: 'Consumo / entrega',
       TO_LAUNDRY: 'Envío a lavandería',
       FROM_LAUNDRY: 'Devolución de lavandería',

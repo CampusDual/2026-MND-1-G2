@@ -24,6 +24,10 @@ public interface SupplierOrderService {
     SupplierOrderDto updateProviderOrder(Long orderId, String username, SupplierOrderUpdateRequestDto request);
     /** Actualiza estado y fecha de entrega desde administración. */
     SupplierOrderDto updateOrder(Long orderId, SupplierOrderUpdateRequestDto request);
+    /** Confirma la recepción física de una orden y actualiza inventario e historial atómicamente. */
+    SupplierOrderDto receiveOrder(Long orderId, String actorUsername);
+    /** Revierte una recepción confirmada y devuelve la orden al estado Pendiente. */
+    SupplierOrderDto undoReceipt(Long orderId, String actorUsername);
     /** Calcula necesidades a partir del stock persistido y las relaciones activas. */
     List<SupplierNeedDto> findNeeds();
 }

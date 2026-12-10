@@ -37,6 +37,9 @@ public class SupplierOrderEntity {
     @Column(name = "delivery_date")
     private LocalDate deliveryDate;
 
+    @Column(name = "received_at")
+    private LocalDateTime receivedAt;
+
     @OneToMany(mappedBy = "supplierOrder", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<SupplierOrderLineEntity> lines = new ArrayList<>();
 
@@ -49,5 +52,7 @@ public class SupplierOrderEntity {
     public void setCreationDate(LocalDateTime creationDate) { this.creationDate = creationDate; }
     public LocalDate getDeliveryDate() { return deliveryDate; }
     public void setDeliveryDate(LocalDate deliveryDate) { this.deliveryDate = deliveryDate; }
+    public LocalDateTime getReceivedAt() { return receivedAt; }
+    public void setReceivedAt(LocalDateTime receivedAt) { this.receivedAt = receivedAt; }
     public List<SupplierOrderLineEntity> getLines() { return lines; }
 }
