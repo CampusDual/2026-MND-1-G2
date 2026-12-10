@@ -1,6 +1,7 @@
 package com.campusdual.cd2026mnd1g1.model.service;
 
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierAccountRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.SupplierAccountDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierNeedDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderDto;
@@ -40,7 +41,7 @@ import java.util.Set;
 public class SupplierOrderServiceImpl implements SupplierOrderService {
     private static final String PROVIDER_ROLE = "ROLE_PROVIDER";
     private static final Set<String> STATUSES = Set.of(
-            "Borrador", "Enviado", "Confirmado", "Preparando", "En tránsito", "Recibido", "Cancelado");
+            "Pendiente", "Aceptado", "Enviado", "Recibido", "Cancelado");
     private static final Set<String> TERMINAL_STATUSES = Set.of("Recibido", "Cancelado");
 
     private final SupplierRepository supplierRepository;
@@ -100,6 +101,17 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public SupplierAccountDto findSupplierAccount(Long supplierId) {
+        SupplierEntity supplier = findSupplier(supplierId);
+        UserEntity user = supplier.getUser();
+        return new SupplierAccountDto(
+                supplier.getSupplierId(),
+                user == null ? null : user.getUsername(),
+                user != null);
+    }
+
+    @Override
     public SupplierOrderDto createOrder(SupplierOrderCreateRequestDto request) {
         if (request == null || request.supplierId() == null || request.lines() == null
                 || request.lines().isEmpty()) {
@@ -137,7 +149,7 @@ public class SupplierOrderServiceImpl implements SupplierOrderService {
 
         SupplierOrderEntity order = new SupplierOrderEntity();
         order.setSupplier(supplier);
-        order.setStatus("Enviado");
+        order.setStatus("Pendiente");
         order.setCreationDate(LocalDateTime.now());
         for (var requestedLine : request.lines()) {
             StockEntity product = stockRepository.findById(requestedLine.productId())

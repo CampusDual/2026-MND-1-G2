@@ -1,6 +1,7 @@
 package com.campusdual.cd2026mnd1g1.ws.controller;
 
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierAccountRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.SupplierAccountDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierNeedDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderCreateRequestDto;
 import com.campusdual.cd2026mnd1g1.api.dto.SupplierOrderDto;
@@ -42,6 +43,13 @@ public class SupplierOrderController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Consulta el nombre de usuario asignado sin exponer la contraseña almacenada. */
+    @GetMapping("/suppliers/{supplierId}/account")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<SupplierAccountDto> getSupplierAccount(@PathVariable Long supplierId) {
+        return ResponseEntity.ok(supplierOrderService.findSupplierAccount(supplierId));
+    }
+
     /** Consulta las necesidades de reposición calculadas con el inventario actual. */
     @GetMapping("/supplier-orders/needs")
     @PreAuthorize("hasRole('ADMIN')")
@@ -56,7 +64,7 @@ public class SupplierOrderController {
         return ResponseEntity.ok(supplierOrderService.findAllOrders());
     }
 
-    /** Crea una orden nueva con estado Enviado y fecha de creación del servidor. */
+    /** Crea una orden nueva con estado Pendiente y fecha de creación del servidor. */
     @PostMapping("/supplier-orders")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SupplierOrderDto> createOrder(

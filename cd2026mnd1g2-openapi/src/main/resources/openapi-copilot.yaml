@@ -880,6 +880,23 @@ paths:
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
         '500': { $ref: '#/components/responses/InternalServerError' }
   /api/suppliers/{supplierId}/account:
+    get:
+      tags: [Supplier orders]
+      summary: Consulta usuario de acceso del proveedor (solo ROLE_ADMIN)
+      description: Devuelve el nombre de usuario y si hay cuenta configurada. Nunca devuelve la contraseña ni su hash.
+      parameters:
+        - { in: path, name: supplierId, required: true, schema: { type: integer, format: int64, minimum: 1 } }
+      responses:
+        '200':
+          description: Identificador del proveedor y usuario asignado, si existe
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupplierAccountDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalServerError' }
     put:
       tags: [Supplier orders]
       summary: Crea o actualiza las credenciales de un proveedor (solo ROLE_ADMIN)
@@ -942,7 +959,7 @@ paths:
     post:
       tags: [Supplier orders]
       summary: Crea una orden de un proveedor (solo ROLE_ADMIN)
-      description: La fecha de creación y estado Enviado se asignan en servidor. Cada producto debe estar asociado al proveedor; un producto no puede figurar en más de una orden no terminal. No actualiza el stock.
+      description: La fecha de creación y estado Pendiente se asignan en servidor. Cada producto debe estar asociado al proveedor; un producto no puede figurar en más de una orden no terminal. No actualiza el stock.
       requestBody:
         required: true
         content:
@@ -1570,6 +1587,13 @@ components:
       properties:
         username: { type: string, minLength: 1, maxLength: 80, pattern: '^[^\s:]+$' }
         password: { type: string, minLength: 8, maxLength: 120, writeOnly: true, description: Contraseña entregada únicamente al proveedor de forma segura; se almacena con BCrypt. }
+    SupplierAccountDto:
+      type: object
+      required: [supplierId, accountConfigured]
+      properties:
+        supplierId: { type: integer, format: int64, minimum: 1 }
+        username: { type: string, nullable: true, maxLength: 80 }
+        accountConfigured: { type: boolean }
     SupplierOrderLineRequestDto:
       type: object
       required: [productId, quantity]
@@ -1590,7 +1614,7 @@ components:
       type: object
       required: [status]
       properties:
-        status: { type: string, enum: [Borrador, Enviado, Confirmado, Preparando, 'En tránsito', Recibido, Cancelado] }
+        status: { type: string, enum: [Pendiente, Aceptado, Enviado, Recibido, Cancelado] }
         deliveryDate: { type: string, format: date, nullable: true }
     SupplierOrderLineDto:
       type: object
@@ -1606,8 +1630,8 @@ components:
         orderId: { type: integer, format: int64, minimum: 1 }
         supplierId: { type: integer, format: int64, minimum: 1 }
         supplierName: { type: string, minLength: 1, maxLength: 160 }
-        status: { type: string, enum: [Borrador, Enviado, Confirmado, Preparando, 'En tránsito', Recibido, Cancelado] }
-        creationDate: { type: string, format: date-time, description: Fecha y hora asignadas automáticamente por el servidor en formato ISO 8601 con zona horaria }
+        status: { type: string, enum: [Pendiente, Aceptado, Enviado, Recibido, Cancelado] }
+        creationDate: { type: string, format: date-time, description: Fecha y hora local asignadas automáticamente por el servidor en formato ISO 8601 }
         deliveryDate: { type: string, format: date, nullable: true }
         lines:
           type: array

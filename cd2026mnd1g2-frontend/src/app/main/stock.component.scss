@@ -147,11 +147,9 @@ tbody tr:last-child td { border: 0; }
 .supplier-orders-section { margin-top: 26px; padding: clamp(16px, 2.5vw, 24px); border: 1px solid #dce9ed; border-radius: 17px; background: white; box-shadow: 0 10px 26px rgba(22,75,104,.055); }
 .supplier-orders-section .panel-heading { margin-bottom: 16px; }
 .supplier-order-status { display: inline-flex; border-radius: 999px; padding: 5px 10px; font-size: .78rem; font-weight: 800; }
-.supplier-order-status.status-draft, .supplier-order-status.status-unknown { color: #475569; background: #e2e8f0; }
-.supplier-order-status.status-sent { color: #1d4ed8; background: #dbeafe; }
-.supplier-order-status.status-confirmed { color: #6d28d9; background: #ede9fe; }
-.supplier-order-status.status-preparing { color: #a16207; background: #fef3c7; }
-.supplier-order-status.status-transit { color: #c2410c; background: #ffedd5; }
+.supplier-order-status.status-pending, .supplier-order-status.status-unknown { color: #475569; background: #e2e8f0; }
+.supplier-order-status.status-accepted { color: #1d4ed8; background: #dbeafe; }
+.supplier-order-status.status-sent { color: #c2410c; background: #ffedd5; }
 .supplier-order-status.status-received { color: #166534; background: #dcfce7; }
 .supplier-order-status.status-cancelled { color: #991b1b; background: #fee2e2; }
 @media (max-width: 640px) {

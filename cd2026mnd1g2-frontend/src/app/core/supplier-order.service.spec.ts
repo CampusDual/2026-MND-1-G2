@@ -1,9 +1,13 @@
-import { isTerminalSupplierOrderStatus, SUPPLIER_ORDER_STATUSES } from './supplier-order.service';
+import {
+  isTerminalSupplierOrderStatus,
+  supplierOrderStatusClass,
+  SUPPLIER_ORDER_STATUSES
+} from './supplier-order.service';
 
 describe('supplier order contract', () => {
   it('exposes the approved status values in order', () => {
     expect(SUPPLIER_ORDER_STATUSES).toEqual([
-      'Borrador', 'Enviado', 'Confirmado', 'Preparando', 'En tránsito', 'Recibido', 'Cancelado'
+      'Pendiente', 'Aceptado', 'Enviado', 'Recibido', 'Cancelado'
     ]);
   });
 
@@ -11,5 +15,17 @@ describe('supplier order contract', () => {
     expect(isTerminalSupplierOrderStatus('Recibido')).toBeTrue();
     expect(isTerminalSupplierOrderStatus('Cancelado')).toBeTrue();
     expect(isTerminalSupplierOrderStatus('Enviado')).toBeFalse();
+  });
+
+  it('uses the same color categories for the five supported statuses', () => {
+    expect([
+      supplierOrderStatusClass('Pendiente'),
+      supplierOrderStatusClass('Aceptado'),
+      supplierOrderStatusClass('Enviado'),
+      supplierOrderStatusClass('Recibido'),
+      supplierOrderStatusClass('Cancelado')
+    ]).toEqual([
+      'status-pending', 'status-accepted', 'status-sent', 'status-received', 'status-cancelled'
+    ]);
   });
 });

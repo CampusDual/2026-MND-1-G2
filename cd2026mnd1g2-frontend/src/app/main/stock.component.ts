@@ -74,11 +74,14 @@ export class StockComponent implements OnInit, OnDestroy {
   suppliers: Supplier[] = [];
   supplierNeeds: SupplierNeed[] = [];
   supplierOrders: SupplierOrder[] = [];
-  expandedOrderSupplierId: number | null = null;
+  expandedSupplierId: number | null = null;
+  expandedSupplierPanel: 'details' | 'order' | null = null;
   selectedSupplierOrderId: number | null = null;
   supplierOrderQuantityByProductId: Record<number, number> = {};
   supplierOrderUsername = '';
   supplierOrderPassword = '';
+  supplierAccountUsername: string | null = null;
+  isLoadingSupplierAccount = false;
   isLoadingSupplierOrders = false;
   isCreatingSupplierOrder = false;
   isProvisioningSupplierAccount = false;
@@ -301,16 +304,17 @@ export class StockComponent implements OnInit, OnDestroy {
   }
 
   toggleSupplierOrder(supplier: Supplier): void {
-    if (this.expandedOrderSupplierId === supplier.supplierId) {
-      this.expandedOrderSupplierId = null;
-      this.supplierOrderUsername = '';
-      this.supplierOrderPassword = '';
+    if (this.expandedSupplierId === supplier.supplierId && this.expandedSupplierPanel === 'order') {
+      this.expandedSupplierId = null;
+      this.expandedSupplierPanel = null;
       return;
     }
-    this.expandedOrderSupplierId = supplier.supplierId;
+    this.expandedSupplierId = supplier.supplierId;
+    this.expandedSupplierPanel = 'order';
+    this.selectedSupplier = null;
+    this.supplierProducts = [];
+    this.showSupplierProductLink = false;
     this.selectedSupplierOrderId = null;
-    this.supplierOrderUsername = '';
-    this.supplierOrderPassword = '';
     this.supplierNeedsFor(supplier.supplierId).forEach((need) => {
       this.supplierOrderQuantityByProductId[need.productId] = need.suggestedQuantity;
     });
@@ -363,11 +367,27 @@ export class StockComponent implements OnInit, OnDestroy {
       next: () => {
         this.isProvisioningSupplierAccount = false;
         this.supplierOrderPassword = '';
-        this.successMessage = 'Acceso de proveedor guardado. Comunica las credenciales por un canal seguro.';
+        this.supplierAccountUsername = this.supplierOrderUsername.trim();
+        this.successMessage = 'Acceso de proveedor guardado. Comunica la contraseña por un canal seguro.';
       },
       error: (error: HttpErrorResponse) => {
         this.isProvisioningSupplierAccount = false;
         this.errorMessage = this.readError(error, 'No se pudieron guardar las credenciales.');
+      }
+    });
+  }
+
+  loadSupplierAccount(supplierId: number): void {
+    this.isLoadingSupplierAccount = true;
+    this.supplierOrderService.getSupplierAccount(supplierId).subscribe({
+      next: (account) => {
+        this.supplierAccountUsername = account.username;
+        this.supplierOrderUsername = account.username ?? '';
+        this.isLoadingSupplierAccount = false;
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isLoadingSupplierAccount = false;
+        this.errorMessage = this.readError(error, 'No se pudieron cargar las credenciales del proveedor.');
       }
     });
   }
@@ -701,10 +721,23 @@ export class StockComponent implements OnInit, OnDestroy {
   }
 
   openSupplier(supplier: Supplier): void {
+    if (this.expandedSupplierId === supplier.supplierId && this.expandedSupplierPanel === 'details') {
+      this.closeSupplierDetails();
+      return;
+    }
+    this.expandedSupplierId = supplier.supplierId;
+    this.expandedSupplierPanel = 'details';
+    this.selectedSupplierOrderId = null;
     this.selectedSupplier = supplier;
     this.showSupplierProductLink = false;
     this.errorMessage = '';
     this.loadSupplierDetails(supplier.supplierId);
+    this.supplierOrderUsername = '';
+    this.supplierOrderPassword = '';
+    this.supplierAccountUsername = null;
+    if (this.isAdmin) {
+      this.loadSupplierAccount(supplier.supplierId);
+    }
   }
 
   loadSupplierDetails(supplierId: number): void {
@@ -733,9 +766,14 @@ export class StockComponent implements OnInit, OnDestroy {
   }
 
   closeSupplierDetails(): void {
+    if (this.expandedSupplierPanel === 'details') {
+      this.expandedSupplierId = null;
+      this.expandedSupplierPanel = null;
+    }
     this.selectedSupplier = null;
     this.supplierProducts = [];
     this.showSupplierProductLink = false;
+    this.supplierOrderPassword = '';
   }
 
   addSupplierLocation(): void {

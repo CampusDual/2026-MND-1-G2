@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { AuthService } from './auth.service';
 
 export const SUPPLIER_ORDER_STATUSES: readonly string[] = [
-  'Borrador', 'Enviado', 'Confirmado', 'Preparando', 'En tránsito', 'Recibido', 'Cancelado'
+  'Pendiente', 'Aceptado', 'Enviado', 'Recibido', 'Cancelado'
 ];
 
 export function isTerminalSupplierOrderStatus(status: string): boolean {
@@ -13,11 +13,9 @@ export function isTerminalSupplierOrderStatus(status: string): boolean {
 
 export function supplierOrderStatusClass(status: string): string {
   switch (status) {
-    case 'Borrador': return 'status-draft';
+    case 'Pendiente': return 'status-pending';
+    case 'Aceptado': return 'status-accepted';
     case 'Enviado': return 'status-sent';
-    case 'Confirmado': return 'status-confirmed';
-    case 'Preparando': return 'status-preparing';
-    case 'En tránsito': return 'status-transit';
     case 'Recibido': return 'status-received';
     case 'Cancelado': return 'status-cancelled';
     default: return 'status-unknown';
@@ -28,6 +26,12 @@ export interface SupplierOrderLine {
   productId: number;
   productName: string;
   quantity: number;
+}
+
+export interface SupplierAccount {
+  supplierId: number;
+  username: string | null;
+  accountConfigured: boolean;
 }
 
 export interface SupplierOrder {
@@ -94,6 +98,12 @@ export class SupplierOrderService {
 
   provisionAccount(supplierId: number, username: string, password: string): Observable<void> {
     return this.http.put<void>(`/api/suppliers/${supplierId}/account`, { username, password }, {
+      headers: this.headers()
+    });
+  }
+
+  getSupplierAccount(supplierId: number): Observable<SupplierAccount> {
+    return this.http.get<SupplierAccount>(`/api/suppliers/${supplierId}/account`, {
       headers: this.headers()
     });
   }

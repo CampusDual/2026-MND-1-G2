@@ -480,7 +480,8 @@
         </section>
       }
 
-      @if (selectedSupplier) {
+      <ng-template #supplierDetailTemplate>
+        @if (selectedSupplier) {
         <section class="panel supplier-detail-panel">
           <div class="panel-heading">
             <div>
@@ -503,6 +504,40 @@
               <div><span>Teléfono</span><strong>{{ selectedSupplier.phone || '—' }}</strong></div>
               <div><span>Persona de contacto</span><strong>{{ selectedSupplier.contactPerson || '—' }}</strong></div>
             </div>
+
+            @if (isAdmin) {
+              <section class="supplier-associations supplier-account-panel">
+                <div class="section-heading">
+                  <div>
+                    <h3>Acceso a la plataforma</h3>
+                    <p>Consulta el usuario o establece una contraseña nueva. La contraseña actual nunca se muestra.</p>
+                  </div>
+                </div>
+                @if (isLoadingSupplierAccount) {
+                  <p class="loading">Cargando acceso del proveedor...</p>
+                } @else {
+                  <p class="help">
+                    Usuario asignado:
+                    <strong>{{ supplierAccountUsername || 'Sin cuenta configurada' }}</strong>
+                  </p>
+                  <form class="supplier-account-form" (ngSubmit)="provisionSupplierAccount(selectedSupplier.supplierId)">
+                    <label>
+                      <span>Usuario</span>
+                      <input [name]="'supplier-account-username-' + selectedSupplier.supplierId"
+                        [(ngModel)]="supplierOrderUsername" maxlength="80" required>
+                    </label>
+                    <label>
+                      <span>{{ supplierAccountUsername ? 'Nueva contraseña' : 'Contraseña inicial' }}</span>
+                      <input type="password" [name]="'supplier-account-password-' + selectedSupplier.supplierId"
+                        [(ngModel)]="supplierOrderPassword" minlength="8" maxlength="120" required>
+                    </label>
+                    <button type="submit" class="secondary-button" [disabled]="isProvisioningSupplierAccount">
+                      {{ isProvisioningSupplierAccount ? 'Guardando...' : 'Guardar acceso' }}
+                    </button>
+                  </form>
+                }
+              </section>
+            }
 
             <section class="supplier-associations">
               <div class="section-heading">
@@ -597,7 +632,8 @@
             </section>
           }
         </section>
-      }
+        }
+      </ng-template>
 
       @if (showSupplierProductLink && selectedSupplier && isAdmin) {
         <section class="panel link-panel">
@@ -688,11 +724,19 @@
                   <td>{{ supplier.productCount }}</td>
                   <td>
                     <button type="button" class="text-button" (click)="toggleSupplierOrder(supplier)">
-                      {{ expandedOrderSupplierId === supplier.supplierId ? 'Cerrar pedido' : 'Ver pedido' }}
+                      {{ expandedSupplierId === supplier.supplierId && expandedSupplierPanel === 'order'
+                        ? 'Cerrar pedido' : 'Ver pedido' }}
                     </button>
                   </td>
                 </tr>
-                @if (expandedOrderSupplierId === supplier.supplierId) {
+                @if (expandedSupplierId === supplier.supplierId && expandedSupplierPanel === 'details') {
+                  <tr class="supplier-order-expansion">
+                    <td colspan="7">
+                      <ng-container [ngTemplateOutlet]="supplierDetailTemplate"></ng-container>
+                    </td>
+                  </tr>
+                }
+                @if (expandedSupplierId === supplier.supplierId && expandedSupplierPanel === 'order') {
                   <tr class="supplier-order-expansion">
                     <td colspan="7">
                       @if (isAdmin) {
@@ -748,24 +792,6 @@
                             </div>
                           }
 
-                          <section class="supplier-account-panel">
-                            <h3>Acceso del proveedor</h3>
-                            <p class="help">Asigna o restablece credenciales y entrégalas al proveedor por un canal seguro.</p>
-                            <form class="supplier-account-form" (ngSubmit)="provisionSupplierAccount(supplier.supplierId)">
-                              <label>Usuario
-                                <input [name]="'supplier-account-username-' + supplier.supplierId"
-                                  [(ngModel)]="supplierOrderUsername" maxlength="80" required>
-                              </label>
-                              <label>Contraseña inicial
-                                <input type="password" [name]="'supplier-account-password-' + supplier.supplierId"
-                                  [(ngModel)]="supplierOrderPassword" minlength="8" maxlength="120" required>
-                              </label>
-                              <button type="submit" class="secondary-button"
-                                [disabled]="isProvisioningSupplierAccount">
-                                {{ isProvisioningSupplierAccount ? 'Guardando...' : 'Guardar acceso' }}
-                              </button>
-                            </form>
-                          </section>
                         </section>
                       } @else {
                         <p class="help">La creación y gestión de pedidos está disponible para administración.</p>
