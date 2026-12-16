@@ -53,6 +53,7 @@ export class StockComponent implements OnInit, OnDestroy {
   editingProduct: StockProduct | null = null;
   isLoading = false;
   isSaving = false;
+  isAdjustingStock = false;
   showEditor = false;
   searchTerm = '';
   typeFilter: StockType | 'ALL' = 'ALL';
@@ -68,6 +69,8 @@ export class StockComponent implements OnInit, OnDestroy {
   formDescription = '';
   formSubcategoryId: number | null = null;
   formSubcategoryIds: number[] = [];
+  adjustmentWarehouseUnits = 0;
+  adjustmentReason = '';
   supplierSummary: SupplierSummary | null = null;
   suppliers: Supplier[] = [];
   supplierNeeds: SupplierNeed[] = [];
@@ -436,6 +439,11 @@ export class StockComponent implements OnInit, OnDestroy {
             (product) => product.productId === this.selectedProduct?.productId
           ) ?? null;
         }
+        if (this.editingProduct) {
+          this.editingProduct = this.products.find(
+            (product) => product.productId === this.editingProduct?.productId
+          ) ?? null;
+        }
         this.isLoading = false;
       },
       error: (error: HttpErrorResponse) => {
@@ -447,6 +455,7 @@ export class StockComponent implements OnInit, OnDestroy {
 
   startCreate(): void {
     this.editingProduct = null;
+    this.adjustmentReason = '';
     this.formName = '';
     this.formType = 'CONSUMABLE';
     this.formInitialUnits = 0;
@@ -470,6 +479,8 @@ export class StockComponent implements OnInit, OnDestroy {
     this.formSubcategoryIds = product.subcategoryIds?.length
       ? [...product.subcategoryIds]
       : product.subcategoryId === null ? [] : [product.subcategoryId];
+    this.adjustmentWarehouseUnits = product.warehouseUnits;
+    this.adjustmentReason = '';
     this.showEditor = true;
     this.errorMessage = '';
     this.successMessage = '';
@@ -481,17 +492,29 @@ export class StockComponent implements OnInit, OnDestroy {
       this.errorMessage = 'Revisa el nombre y las cantidades del producto.';
       return;
     }
+    if (this.editingProduct && this.isAdmin
+      && (!Number.isSafeInteger(this.adjustmentWarehouseUnits) || this.adjustmentWarehouseUnits < 0)) {
+      this.errorMessage = 'Indica una cantidad entera de stock igual o superior a cero.';
+      return;
+    }
+    if (this.editingProduct && this.isAdmin
+      && this.adjustmentWarehouseUnits < this.editingProduct.warehouseUnits
+      && !this.adjustmentReason.trim()) {
+      this.errorMessage = 'Indica el motivo de la reducción de stock.';
+      return;
+    }
     this.isSaving = true;
     this.errorMessage = '';
     const description = this.formDescription.trim() || null;
     if (this.editingProduct) {
-      this.stockService.updateProduct(this.editingProduct.productId, {
+      const product = this.editingProduct;
+      this.stockService.updateProduct(product.productId, {
         name: this.formName.trim(),
         description,
         minimumStock: this.formMinimumStock,
         subcategoryIds: this.formSubcategoryIds
       }).subscribe({
-        next: () => this.finishProductSave('Producto actualizado correctamente.'),
+        next: () => this.saveWarehouseAdjustment(product),
         error: (error: HttpErrorResponse) => this.failSave(error)
       });
       return;
@@ -1074,6 +1097,37 @@ export class StockComponent implements OnInit, OnDestroy {
     this.editingProduct = null;
     this.successMessage = message;
     this.loadStock();
+  }
+
+  private saveWarehouseAdjustment(product: StockProduct): void {
+    const difference = this.isAdmin
+      ? this.adjustmentWarehouseUnits - product.warehouseUnits
+      : 0;
+    if (difference === 0) {
+      this.finishProductSave('Producto actualizado correctamente.');
+      return;
+    }
+
+    this.isAdjustingStock = true;
+    this.stockService.createMovement(product.productId, {
+      movementType: difference > 0 ? 'STOCK_ENTRY' : 'DISPOSAL',
+      quantity: Math.abs(difference),
+      sourceState: difference > 0 ? null : 'WAREHOUSE',
+      reason: difference > 0 ? null : this.adjustmentReason.trim(),
+      idempotencyKey: crypto.randomUUID(),
+      serviceRequestId: null
+    }).subscribe({
+      next: () => {
+        this.isAdjustingStock = false;
+        this.loadMovements(product.productId);
+        this.finishProductSave('Producto y stock del almacén actualizados correctamente.');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.isAdjustingStock = false;
+        this.isSaving = false;
+        this.errorMessage = this.readError(error, 'No se ha podido actualizar el stock del almacén.');
+      }
+    });
   }
 
   private failSave(error: HttpErrorResponse): void {

@@ -756,7 +756,8 @@ paths:
       summary: Registra una entrada, consumo, movimiento de lavandería o desecho
       operationId: createStockMovement
       description: >
-        Los administradores pueden registrar operaciones de inventario. Los trabajadores solo pueden registrar
+        Los administradores pueden registrar operaciones de inventario y ajustar las unidades de almacén
+        mediante entradas o bajas, manteniendo el historial de movimientos. Los trabajadores solo pueden registrar
         consumos, lavandería o desechos asociados a una tarea del Servicio de habitaciones en curso que tengan asignada;
         una operación de trabajador sin tarea asociada se rechaza con 403.
         Puede asociarse a una tarea del Servicio de habitaciones en curso para registrar al trabajador responsable.

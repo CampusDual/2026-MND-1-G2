@@ -201,6 +201,61 @@ class StockInventoryIT {
     }
 
     @Test
+    void adminCanAdjustWarehouseQuantityAndKeepsLaundryUnitsAndMovementHistory() throws Exception {
+        StockProductDto product = createProduct("REUSABLE", 20, 2);
+        stockService.createMovement(product.productId(),
+                movement("TO_LAUNDRY", 5, null, null, null), "admin");
+
+        mockMvc.perform(post("/api/stock/" + product.productId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"movementType":"DISPOSAL","quantity":1,"sourceState":"WAREHOUSE",
+                                 "reason":null,"idempotencyKey":"manual-stock-no-reason",
+                                 "serviceRequestId":null}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/stock/" + product.productId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"movementType":"STOCK_ENTRY","quantity":3,"sourceState":null,
+                                 "reason":null,"idempotencyKey":"manual-stock-add","serviceRequestId":null}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/api/stock/" + product.productId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"movementType":"DISPOSAL","quantity":19,"sourceState":"WAREHOUSE",
+                                 "reason":"Recuento manual","idempotencyKey":"manual-stock-overdraw",
+                                 "serviceRequestId":null}
+                                """))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(post("/api/stock/" + product.productId() + "/movements")
+                        .header(HttpHeaders.AUTHORIZATION, adminAuthorization())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"movementType":"DISPOSAL","quantity":2,"sourceState":"WAREHOUSE",
+                                 "reason":"Recuento manual","idempotencyKey":"manual-stock-remove",
+                                 "serviceRequestId":null}
+                                """))
+                .andExpect(status().isCreated());
+
+        var stored = stockRepository.findById(product.productId()).orElseThrow();
+        assertThat(stored.getWarehouseUnits()).isEqualTo(16);
+        assertThat(stored.getLaundryUnits()).isEqualTo(5);
+        assertThat(stored.getUds()).isEqualTo(21);
+        assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
+                product.productId()))
+                .extracting("movementType")
+                .containsExactly("DISPOSAL", "STOCK_ENTRY", "TO_LAUNDRY", "STOCK_ENTRY");
+    }
+
+    @Test
     void laundryProcessesPartialQuantitiesAndReturnsCleanUnitsToWarehouseOnlyOnce() {
         StockProductDto product = createProduct("REUSABLE", 10, 1);
         stockService.createMovement(product.productId(),

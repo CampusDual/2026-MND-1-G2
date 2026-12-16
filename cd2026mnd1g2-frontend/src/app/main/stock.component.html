@@ -106,6 +106,20 @@
               <span>Stock mínimo</span>
               <input type="number" name="minimumStock" [(ngModel)]="formMinimumStock" min="0" step="1" required>
             </label>
+            @if (editingProduct && isAdmin) {
+              <label>
+                <span>Unidades en almacén</span>
+                <input type="number" min="0" step="1"
+                  [(ngModel)]="adjustmentWarehouseUnits" name="adjustmentWarehouseUnits">
+              </label>
+              @if (adjustmentWarehouseUnits < editingProduct.warehouseUnits) {
+                <label>
+                  <span>Motivo de la reducción</span>
+                  <input type="text" maxlength="255" required
+                    [(ngModel)]="adjustmentReason" name="adjustmentReason">
+                </label>
+              }
+            }
             <label>
               <span>Subcategorías de servicio (puedes seleccionar varias)</span>
               <select name="subcategories" [(ngModel)]="formSubcategoryIds" multiple>
@@ -122,8 +136,8 @@
           </div>
           <div class="form-actions">
             <button type="button" class="secondary-button" (click)="closeEditor()">Cancelar</button>
-            <button type="submit" class="primary-button" [disabled]="isSaving">
-              {{ isSaving ? 'Guardando...' : 'Guardar producto' }}
+            <button type="submit" class="primary-button" [disabled]="isSaving || isAdjustingStock">
+              {{ isSaving || isAdjustingStock ? 'Guardando...' : 'Guardar producto' }}
             </button>
           </div>
         </form>
