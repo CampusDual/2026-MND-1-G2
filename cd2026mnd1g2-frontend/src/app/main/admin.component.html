@@ -34,7 +34,7 @@
           <label>
             <span>Departamento</span>
             <select [(ngModel)]="workerDepartment" name="workerDepartment">
-              <option value="HOUSEKEEPING">Housekeeping</option>
+              <option value="HOUSEKEEPING">Servicio de habitaciones</option>
               <option value="MANTENIMIENTO">Mantenimiento</option>
             </select>
           </label>
@@ -67,7 +67,7 @@
           <article>
             <button type="button" class="worker-summary" (click)="openWorkerDetails(worker)">
               <strong>{{ worker.username }}</strong>
-              <span>{{ worker.department }} · {{ worker.active ? 'Activo' : 'Inactivo' }}</span>
+              <span>{{ workerDepartmentLabel(worker.department) }} · {{ worker.active ? 'Activo' : 'Inactivo' }}</span>
             </button>
           </article>
         } @empty {
@@ -186,7 +186,7 @@
                   name="worker-{{ request.serviceRequestId }}">
                   <option [ngValue]="null">Selecciona un trabajador</option>
                   @for (worker of activeWorkers; track worker.workerId) {
-                    <option [ngValue]="worker.workerId">{{ worker.username }} · {{ worker.department }}</option>
+                    <option [ngValue]="worker.workerId">{{ worker.username }} · {{ workerDepartmentLabel(worker.department) }}</option>
                   }
                 </select>
               </label>

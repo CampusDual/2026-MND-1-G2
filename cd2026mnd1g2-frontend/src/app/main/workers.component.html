@@ -38,7 +38,7 @@
           }
           <button type="button" class="back-button" [disabled]="isLoading" (click)="loadRequests()">Actualizar tareas</button>
         </div>
-        <h1>{{ department === 'HOUSEKEEPING' ? 'HOUSEKEEPING' : 'MANTENIMIENTO' }}</h1>
+        <h1>{{ department === 'HOUSEKEEPING' ? 'Servicio de habitaciones' : 'Mantenimiento' }}</h1>
         @if (department === 'HOUSEKEEPING') {
           <button type="button" class="start-button" (click)="showIncidentForm = !showIncidentForm">Reportar incidencia</button>
         }
@@ -123,38 +123,40 @@
               @if (request.quantity != null) {
                 <label>
                   <span>ENTREGAR · cantidad entregada</span>
-                  <input type="number" min="0" [max]="request.quantity" step="1"
+                  <input type="number" min="0" step="1"
                     [(ngModel)]="deliveredQuantities[request.serviceRequestId]"
                     name="delivered-{{ request.serviceRequestId }}">
                 </label>
-                <label>
-                  <span>RECOGER · cantidad recogida</span>
-                  <input type="number" min="0" [max]="request.quantity" step="1"
-                    [(ngModel)]="collectedQuantities[request.serviceRequestId]"
-                    name="collected-{{ request.serviceRequestId }}">
-                </label>
+                @if (hasReusableProducts(request)) {
+                  <label>
+                    <span>RECOGER · cantidad recogida</span>
+                    <input type="number" min="0" step="1"
+                      [(ngModel)]="collectedQuantities[request.serviceRequestId]"
+                      name="collected-{{ request.serviceRequestId }}">
+                  </label>
+                }
               }
-              @if (request.products.length > 0) {
+              @if (hasReusableProducts(request)) {
                 <section class="inventory-operation">
                   <h4>Destino de lo recogido</h4>
                   @for (product of request.products; track product.productId) {
-                    <div>
-                      <strong>{{ product.name }}</strong>
-                      @if (product.stockType === 'REUSABLE') {
+                    @if (product.stockType === 'REUSABLE') {
+                      <div>
+                        <strong>{{ product.name }}</strong>
                         <label>
                           <span>Enviar a lavandería</span>
-                          <input type="number" min="0" [max]="request.quantity ?? 0" step="1"
+                          <input type="number" min="0" step="1"
                             [(ngModel)]="laundryQuantities[request.serviceRequestId][product.productId]"
                             name="laundry-{{ request.serviceRequestId }}-{{ product.productId }}">
                         </label>
-                      }
-                      <label>
-                        <span>Desechar</span>
-                        <input type="number" min="0" [max]="request.quantity ?? 0" step="1"
-                          [(ngModel)]="disposalQuantities[request.serviceRequestId][product.productId]"
-                          name="disposal-{{ request.serviceRequestId }}-{{ product.productId }}">
-                      </label>
-                    </div>
+                        <label>
+                          <span>Desechar</span>
+                          <input type="number" min="0" step="1"
+                            [(ngModel)]="disposalQuantities[request.serviceRequestId][product.productId]"
+                            name="disposal-{{ request.serviceRequestId }}-{{ product.productId }}">
+                        </label>
+                      </div>
+                    }
                   }
                 </section>
               }

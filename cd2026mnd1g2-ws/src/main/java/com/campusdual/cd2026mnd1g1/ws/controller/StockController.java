@@ -65,7 +65,7 @@ public class StockController {
         boolean isAdmin = authentication.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
         if (!isAdmin && !"HOUSEKEEPING".equals(requestService.findCurrentWorker(principal.getName()).department())) {
-            throw new AccessDeniedException("Solo Housekeeping y administración pueden gestionar Lavandería");
+            throw new AccessDeniedException("Solo el Servicio de habitaciones y administración pueden gestionar Lavandería");
         }
         return ResponseEntity.ok(stockService.moveLaundry(request, principal.getName()));
     }

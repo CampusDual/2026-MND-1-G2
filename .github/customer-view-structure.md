@@ -112,7 +112,7 @@ Título de la pantalla: **¿Qué necesitas?**
 | --- | --- |
 | Toallas y baño | Toallas, alfombrilla, albornoz |
 | Ropa de cama | Almohadas, mantas, sábanas |
-| Amenities | Gel, champú, jabón y otros |
+| Productos de cortesía | Gel, champú, jabón y otros |
 | Limpieza | Servicios de limpieza adicionales |
 | Otros artículos | Artículos disponibles a bordo |
 
@@ -134,14 +134,14 @@ Las opciones se muestran dinámicamente según la categoría.
 - Cambio de sábanas.
 - Cambio de funda de almohada.
 
-**Amenities**
+**Productos de cortesía**
 
 - Gel.
 - Champú.
 - Jabón.
 - Papel higiénico.
 - Kit dental.
-- Otros amenities disponibles.
+- Otros productos de cortesía disponibles.
 
 **Limpieza**
 

@@ -376,12 +376,20 @@ public class RequestServiceImpl implements RequestService {
 
     @Override
     public WorkerRequestDto resolve(Long requestId, String department, Long workerId, String username) {
+        ServiceRequestEntity request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new ServiceRequestNotFoundException(requestId));
+        Integer deliveredQuantity = request.getQuantity();
+        List<TaskProductDestinationDto> destinations = stockRepository
+                .findAllBySubcategorySubcategoryId(request.getSubcategory().getSubcategoryId()).stream()
+                .map(product -> new TaskProductDestinationDto(
+                        product.getProductId(), deliveredQuantity, 0, 0, 0))
+                .toList();
         return resolveWithDestinations(
                 requestId, department, workerId, username,
                 new TaskResolutionDto(
-                        null,
-                        null,
-                        List.of(),
+                        deliveredQuantity,
+                        0,
+                        destinations,
                         "resolve-" + requestId + "-" + System.nanoTime()));
     }
 
@@ -406,8 +414,8 @@ public class RequestServiceImpl implements RequestService {
         int requested = request.getQuantity() == null ? 0 : request.getQuantity();
         Integer delivered = resolution == null ? null : resolution.deliveredQuantity();
         if (delivered != null) {
-            if (delivered < 0 || delivered > requested) {
-                throw new IllegalArgumentException("La cantidad realizada no puede superar la solicitada");
+            if (delivered < 0) {
+                throw new IllegalArgumentException("La cantidad realizada no puede ser negativa");
             }
             request.setDeliveredQuantity(delivered);
         }
@@ -437,15 +445,10 @@ public class RequestServiceImpl implements RequestService {
                         || deliveredQuantity < 0 || collectedQuantity < 0) {
                     throw new IllegalArgumentException("Las cantidades de material no pueden ser negativas");
                 }
-                if (collectedQuantity != laundryQuantity + disposalQuantity) {
-                    throw new IllegalArgumentException(
-                            "La cantidad recogida debe coincidir con lavandería más desecho");
-                }
-
                 if ("REUSABLE".equals(product.getStockType())) {
-                    if (deliveredQuantity > requested || collectedQuantity > requested) {
+                    if (collectedQuantity != laundryQuantity + disposalQuantity) {
                         throw new IllegalArgumentException(
-                                "Las cantidades entregadas o recogidas no pueden superar la solicitada");
+                                "La cantidad recogida debe coincidir con lavandería más desecho");
                     }
                     if (deliveredQuantity > 0) {
                         stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
@@ -466,18 +469,22 @@ public class RequestServiceImpl implements RequestService {
                                 request.getServiceRequestId()), username, worker.getWorkerId());
                     }
                 } else {
-                    int processedQuantity = delivered == null ? requested : delivered;
-                    if (disposalQuantity > processedQuantity) {
+                    if (collectedQuantity > 0 || laundryQuantity > 0 || disposalQuantity > 0) {
                         throw new IllegalArgumentException(
-                                "El desecho no puede superar la cantidad entregada");
+                                "Los productos consumibles no admiten recogida, lavandería ni desecho");
                     }
-                    if (disposalQuantity > 0) {
-                        stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
-                                "DISPOSAL", disposalQuantity, "WAREHOUSE", "Desecho",
-                                resolution.idempotencyKey() + "-disposal-" + product.getProductId(),
-                                request.getServiceRequestId()), username, worker.getWorkerId());
+                    long alreadyConsumed = stockMovementRepository
+                            .findAllByServiceRequestServiceRequestId(request.getServiceRequestId()).stream()
+                            .filter(movement -> Objects.equals(
+                                    movement.getProduct().getProductId(), product.getProductId()))
+                            .filter(movement -> "CONSUMPTION".equals(movement.getMovementType()))
+                            .mapToLong(StockMovementEntity::getQuantity)
+                            .sum();
+                    if (alreadyConsumed > deliveredQuantity) {
+                        throw new RequestConflictException(
+                                "El consumo registrado supera la cantidad realmente entregada");
                     }
-                    int consumptionQuantity = processedQuantity - disposalQuantity;
+                    int consumptionQuantity = deliveredQuantity - Math.toIntExact(alreadyConsumed);
                     if (consumptionQuantity > 0) {
                         stockService.createMovement(product.getProductId(), new StockMovementCreateRequestDto(
                                 "CONSUMPTION", consumptionQuantity, null, null,

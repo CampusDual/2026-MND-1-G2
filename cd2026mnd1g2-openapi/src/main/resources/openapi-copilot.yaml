@@ -757,13 +757,13 @@ paths:
       operationId: createStockMovement
       description: >
         Los administradores pueden registrar operaciones de inventario. Los trabajadores solo pueden registrar
-        consumos, lavandería o desechos asociados a una tarea de Housekeeping en curso que tengan asignada;
+        consumos, lavandería o desechos asociados a una tarea del Servicio de habitaciones en curso que tengan asignada;
         una operación de trabajador sin tarea asociada se rechaza con 403.
-        Puede asociarse a una tarea de Housekeeping en curso para registrar al trabajador responsable.
-        El consumo y el desecho de productos consumibles deben corresponder a la subcategoría de la tarea
-        y su suma no puede superar la cantidad solicitada. Si se registran movimientos explícitos, su
-        suma debe coincidir con dicha cantidad antes de finalizar la tarea; sin ellos se conserva el
-        descuento automático existente al finalizar.
+        Puede asociarse a una tarea del Servicio de habitaciones en curso para registrar al trabajador responsable.
+        La cantidad entregada o recogida se registra de forma independiente de la cantidad solicitada.
+        Los consumibles se descuentan al finalizar según la cantidad realmente entregada y no admiten
+        recogida, lavandería ni desecho en esta operación. Las recogidas reutilizables se registran según
+        el material realmente en uso y se envían a lavandería o se dan de baja.
       parameters:
         - in: query
           name: workerId
@@ -791,7 +791,7 @@ paths:
   /api/incidents:
     post:
       tags: [Workers]
-      summary: Reporta una incidencia desde Housekeeping (administrador o trabajador)
+      summary: Reporta una incidencia desde el Servicio de habitaciones (administrador o trabajador)
       description: Reutiliza el formulario de incidencias y crea una solicitud pendiente de asignación.
       requestBody:
         required: true
@@ -1317,7 +1317,7 @@ paths:
     post:
       tags: [Stock]
       summary: Mueve cantidades entre estados de lavandería o al almacén
-      description: Disponible para ROLE_ADMIN y trabajadores de HOUSEKEEPING. Los cambios generales de inventario siguen limitados a ROLE_ADMIN.
+      description: Disponible para ROLE_ADMIN y trabajadores del Servicio de habitaciones. Los cambios generales de inventario siguen limitados a ROLE_ADMIN.
       requestBody:
         required: true
         content:

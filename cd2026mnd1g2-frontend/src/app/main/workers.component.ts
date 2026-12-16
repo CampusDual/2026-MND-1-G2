@@ -24,7 +24,7 @@ import {
 } from '../core/stock.service';
 
 /**
- * Pantalla de gestión de tareas y operaciones de inventario de Housekeeping.
+ * Pantalla de gestión de tareas y operaciones de inventario del Servicio de habitaciones.
  */
 @Component({
   selector: 'app-workers',
@@ -409,6 +409,10 @@ export class WorkersComponent implements OnInit {
       ];
     }
     return this.reusableProducts;
+  }
+
+  hasReusableProducts(request: WorkerRequest): boolean {
+    return request.products.some((product) => product.stockType === 'REUSABLE');
   }
 
   selectedInventoryProduct(requestId: number): StockProduct | null {

@@ -32,7 +32,7 @@ import {
 } from '../core/stock.service';
 
 /**
- * Panel de inventario persistido para productos de Housekeeping.
+ * Panel de inventario persistido para productos del Servicio de habitaciones.
  */
 @Component({
   selector: 'app-stock',

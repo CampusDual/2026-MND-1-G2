@@ -281,7 +281,7 @@ export class CabinsComponent implements OnInit, OnDestroy {
 
   departmentLabel(request: AdminRequest): string {
     return request.categoryType === 'SERVICE' || request.categoryName === 'Limpieza'
-      ? 'Housekeeping' : 'Mantenimiento';
+      ? 'Servicio de habitaciones' : 'Mantenimiento';
   }
 
   statusLabel(status: string): string {

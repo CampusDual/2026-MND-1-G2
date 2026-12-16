@@ -13,7 +13,8 @@ import {
   RequestCategory,
   RequestService,
   RequestSubcategory,
-  Worker
+  Worker,
+  WorkerDepartment
 } from '../core/request.service';
 
 interface AdminTaskFilterState {
@@ -82,7 +83,7 @@ export class AdminComponent implements OnInit {
         || (this.workerStateFilter === 'ACTIVE' && worker.active)
         || (this.workerStateFilter === 'INACTIVE' && !worker.active))
       && (worker.username.toLocaleLowerCase().includes(search)
-        || worker.department.toLocaleLowerCase().includes(search)));
+        || this.workerDepartmentLabel(worker.department).toLocaleLowerCase().includes(search)));
   }
 
   get activeWorkers(): Worker[] {
@@ -224,6 +225,10 @@ export class AdminComponent implements OnInit {
 
   typeLabel(type: string): string {
     return type === 'SERVICE' ? 'Servicio' : 'Incidencia';
+  }
+
+  workerDepartmentLabel(department: WorkerDepartment): string {
+    return department === 'HOUSEKEEPING' ? 'Servicio de habitaciones' : 'Mantenimiento';
   }
 
   openWorkerForm(): void {

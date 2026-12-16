@@ -380,10 +380,7 @@ public class StockServiceImpl implements StockService {
             }
             case "COLLECTION_TO_LAUNDRY" -> {
                 requireReusable(product);
-                requireAvailable(product,
-                        product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity);
-                product.setInUseUnits(
-                        (product.getInUseUnits() == null ? 0 : product.getInUseUnits()) - quantity);
+                subtractCollectedUnitsFromUse(product, quantity);
                 nextLaundry = addUnits(previousLaundry, quantity);
                 nextTotal = addUnits(previousTotal, quantity);
                 product.setLaundryPendingUnits(
@@ -391,10 +388,7 @@ public class StockServiceImpl implements StockService {
             }
             case "COLLECTION_TO_DISPOSAL" -> {
                 requireReusable(product);
-                requireAvailable(product,
-                        product.getInUseUnits() == null ? 0 : product.getInUseUnits(), quantity);
-                product.setInUseUnits(
-                        (product.getInUseUnits() == null ? 0 : product.getInUseUnits()) - quantity);
+                subtractCollectedUnitsFromUse(product, quantity);
             }
             default -> throw new IllegalArgumentException("Tipo de movimiento no permitido");
         }
@@ -778,15 +772,6 @@ public class StockServiceImpl implements StockService {
             throw new RequestConflictException(
                     "El producto consumible no corresponde a la subcategoría de la solicitud");
         }
-        Integer requestedQuantity = serviceRequest.getQuantity();
-        if (requestedQuantity != null) {
-            long alreadyProcessed = findTaskFulfillmentQuantity(
-                    serviceRequest.getServiceRequestId(), product.getProductId());
-            if (alreadyProcessed + movement.quantity() > requestedQuantity) {
-                throw new RequestConflictException(
-                        "El consumo y desecho no pueden superar la cantidad solicitada");
-            }
-        }
     }
 
     private long findTaskFulfillmentQuantity(Long serviceRequestId, Long productId) {
@@ -830,7 +815,7 @@ public class StockServiceImpl implements StockService {
         String categoryType = request.getCategory().getType();
         if (!"SERVICE".equals(categoryType)
                 && !("INCIDENT".equals(categoryType) && "Limpieza".equals(request.getCategory().getName()))) {
-            throw new RequestConflictException("La operación de inventario solo está disponible en Housekeeping");
+            throw new RequestConflictException("La operación de inventario solo está disponible para el Servicio de habitaciones");
         }
         return request;
     }
@@ -867,6 +852,14 @@ public class StockServiceImpl implements StockService {
         if (available < requested) {
             throw new StockInsufficientException(product.getName(), available, requested);
         }
+    }
+
+    /**
+     * Registra la recogida real sin asumir que todas las unidades del camarote se entregaron en esta tarea.
+     */
+    private void subtractCollectedUnitsFromUse(StockEntity product, int quantity) {
+        int inUse = product.getInUseUnits() == null ? 0 : product.getInUseUnits();
+        product.setInUseUnits(Math.max(0, inUse - quantity));
     }
 
     private int addUnits(int current, int addition) {

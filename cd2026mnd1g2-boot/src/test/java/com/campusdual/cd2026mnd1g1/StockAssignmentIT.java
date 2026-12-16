@@ -1,6 +1,8 @@
 package com.campusdual.cd2026mnd1g1;
 
 import com.campusdual.cd2026mnd1g1.api.dto.StockMovementCreateRequestDto;
+import com.campusdual.cd2026mnd1g1.api.dto.TaskProductDestinationDto;
+import com.campusdual.cd2026mnd1g1.api.dto.TaskResolutionDto;
 import com.campusdual.cd2026mnd1g1.api.service.RequestService;
 import com.campusdual.cd2026mnd1g1.api.service.StockService;
 import com.campusdual.cd2026mnd1g1.model.entity.CabinEntity;
@@ -22,6 +24,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -64,7 +67,7 @@ class StockAssignmentIT {
     void setUp() {
         serviceSubcategory = subcategoryRepository.findAll().stream()
                 .filter(subcategory -> "SERVICE".equals(subcategory.getCategory().getType())
-                        && "Amenities".equals(subcategory.getCategory().getName()))
+                        && "Productos de cortesía".equals(subcategory.getCategory().getName()))
                 .findFirst()
                 .orElseThrow();
         incidentSubcategory = subcategoryRepository.findAll().stream()
@@ -100,6 +103,139 @@ class StockAssignmentIT {
     }
 
     @Test
+    void consumesTheActualConsumableDeliveryEvenWhenItExceedsTheRequest() {
+        ServiceRequestEntity request = createRequest(serviceSubcategory, 2);
+        StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
+                serviceSubcategory.getSubcategoryId()).orElseThrow();
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+
+        requestService.resolveWithDestinations(
+                request.getServiceRequestId(),
+                "HOUSEKEEPING",
+                workerId,
+                "Laura Méndez",
+                new TaskResolutionDto(4, 0,
+                        List.of(new TaskProductDestinationDto(stock.getProductId(), 4, 0, 0, 0)),
+                        UUID.randomUUID().toString()));
+
+        ServiceRequestEntity resolved = requestRepository.findById(request.getServiceRequestId()).orElseThrow();
+        assertThat(resolved.getQuantity()).isEqualTo(2);
+        assertThat(resolved.getDeliveredQuantity()).isEqualTo(4);
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(496);
+        assertThat(movementRepository.findAllByServiceRequestServiceRequestId(request.getServiceRequestId()))
+                .filteredOn(movement -> "CONSUMPTION".equals(movement.getMovementType()))
+                .extracting("quantity")
+                .containsExactly(4);
+    }
+
+    @Test
+    void rejectsCollectionAndDisposalForConsumables() {
+        ServiceRequestEntity request = createRequest(serviceSubcategory, 2);
+        StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
+                serviceSubcategory.getSubcategoryId()).orElseThrow();
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> requestService.resolveWithDestinations(
+                        request.getServiceRequestId(),
+                        "HOUSEKEEPING",
+                        workerId,
+                        "Laura Méndez",
+                        new TaskResolutionDto(2, 1,
+                                List.of(new TaskProductDestinationDto(stock.getProductId(), 2, 1, 0, 1)),
+                                UUID.randomUUID().toString())))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("consumibles no admiten recogida");
+
+        assertThat(requestRepository.findById(request.getServiceRequestId()).orElseThrow().getStatus())
+                .isEqualTo("IN_PROGRESS");
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(500);
+        assertThat(movementRepository.findAllByServiceRequestServiceRequestId(request.getServiceRequestId()))
+                .isEmpty();
+    }
+
+    @Test
+    void allowsCollectingMoreReusableUnitsThanRequestedWhenTheyAreInUse() {
+        RequestSubcategoryEntity reusableSubcategory = subcategoryRepository.findAll().stream()
+                .filter(subcategory -> "SERVICE".equals(subcategory.getCategory().getType())
+                        && subcategory.getCategory().getName().startsWith("Toallas y"))
+                .findFirst()
+                .orElseThrow();
+        StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
+                reusableSubcategory.getSubcategoryId()).orElseThrow();
+        stock.setInUseUnits(2);
+        stockRepository.saveAndFlush(stock);
+        ServiceRequestEntity request = createRequest(reusableSubcategory, 2);
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+
+        requestService.resolveWithDestinations(
+                request.getServiceRequestId(),
+                "HOUSEKEEPING",
+                workerId,
+                "Laura Méndez",
+                new TaskResolutionDto(2, 4,
+                        List.of(new TaskProductDestinationDto(stock.getProductId(), 2, 4, 4, 0)),
+                        UUID.randomUUID().toString()));
+
+        ServiceRequestEntity resolved = requestRepository.findById(request.getServiceRequestId()).orElseThrow();
+        StockEntity updatedStock = stockRepository.findById(stock.getProductId()).orElseThrow();
+        assertThat(resolved.getQuantity()).isEqualTo(2);
+        assertThat(resolved.getDeliveredQuantity()).isEqualTo(2);
+        assertThat(updatedStock.getInUseUnits()).isZero();
+        assertThat(updatedStock.getLaundryPendingUnits()).isEqualTo(4);
+        assertThat(updatedStock.getUds()).isEqualTo(502);
+        assertThat(movementRepository.findAllByServiceRequestServiceRequestId(request.getServiceRequestId()))
+                .extracting("quantity")
+                .containsExactlyInAnyOrder(2, 4);
+    }
+
+    @Test
+    void allowsCollectingRoomStockAcrossLaundryAndDisposalDestinations() {
+        RequestSubcategoryEntity reusableSubcategory = subcategoryRepository.findAll().stream()
+                .filter(subcategory -> "SERVICE".equals(subcategory.getCategory().getType())
+                        && "Toalla de baño.".equals(subcategory.getName()))
+                .findFirst()
+                .orElseThrow();
+        StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
+                reusableSubcategory.getSubcategoryId()).orElseThrow();
+        stock.setUds(500);
+        stock.setWarehouseUnits(500);
+        stock.setLaundryUnits(0);
+        stock.setLaundryPendingUnits(0);
+        stock.setLaundryWashingUnits(0);
+        stock.setLaundryCleanUnits(0);
+        stock.setInUseUnits(0);
+        stockRepository.saveAndFlush(stock);
+
+        ServiceRequestEntity request = createRequest(reusableSubcategory, 3);
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+        requestService.resolveWithDestinations(
+                request.getServiceRequestId(),
+                "HOUSEKEEPING",
+                workerId,
+                "Laura Méndez",
+                new TaskResolutionDto(3, 4,
+                        List.of(new TaskProductDestinationDto(stock.getProductId(), 3, 4, 3, 1)),
+                        UUID.randomUUID().toString()));
+
+        ServiceRequestEntity resolved = requestRepository.findById(request.getServiceRequestId()).orElseThrow();
+        StockEntity updatedStock = stockRepository.findById(stock.getProductId()).orElseThrow();
+        assertThat(resolved.getQuantity()).isEqualTo(3);
+        assertThat(resolved.getDeliveredQuantity()).isEqualTo(3);
+        assertThat(updatedStock.getInUseUnits()).isZero();
+        assertThat(updatedStock.getLaundryPendingUnits()).isEqualTo(3);
+        assertThat(updatedStock.getLaundryUnits()).isEqualTo(3);
+        assertThat(updatedStock.getUds()).isEqualTo(500);
+        assertThat(updatedStock.getWarehouseUnits()).isEqualTo(497);
+        assertThat(movementRepository.findAllByServiceRequestServiceRequestId(request.getServiceRequestId()))
+                .extracting("quantity")
+                .containsExactly(3, 3, 1);
+    }
+
+    @Test
     void workerTaskQueriesResolveTheAuthenticatedWorkersProfileInsteadOfAcceptingAnotherWorkerId() {
         ServiceRequestEntity lauraRequest = createRequest(serviceSubcategory, 1);
         ServiceRequestEntity danielRequest = createRequest(serviceSubcategory, 1);
@@ -119,7 +255,7 @@ class StockAssignmentIT {
     }
 
     @Test
-    void explicitConsumptionAndDisposalFulfillTheRequestedQuantityWithoutDoubleConsumption() {
+    void explicitConsumptionIsNotAppliedAgainWhenTheRequestIsResolved() {
         ServiceRequestEntity request = createRequest(serviceSubcategory, 10);
         StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
                 serviceSubcategory.getSubcategoryId()).orElseThrow();
@@ -129,20 +265,24 @@ class StockAssignmentIT {
         stockService.createMovement(stock.getProductId(), movement(
                 "CONSUMPTION", 8, null, null, request.getServiceRequestId()),
                 "Laura Méndez", workerId);
-        stockService.createMovement(stock.getProductId(), movement(
-                "DISPOSAL", 2, "WAREHOUSE", "Deteriorado", request.getServiceRequestId()),
-                "Laura Méndez", workerId);
-        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(490);
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(492);
 
-        requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez");
+        requestService.resolveWithDestinations(
+                request.getServiceRequestId(),
+                "HOUSEKEEPING",
+                workerId,
+                "Laura Méndez",
+                new TaskResolutionDto(8, 0,
+                        List.of(new TaskProductDestinationDto(stock.getProductId(), 8, 0, 0, 0)),
+                        UUID.randomUUID().toString()));
 
-        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(490);
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(492);
         assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
                         stock.getProductId()).stream()
                 .filter(movement -> request.getServiceRequestId().equals(
                         movement.getServiceRequest() == null ? null
                                 : movement.getServiceRequest().getServiceRequestId())))
-                .hasSize(2);
+                .hasSize(1);
     }
 
     @Test
@@ -169,6 +309,34 @@ class StockAssignmentIT {
         assertThat(stockRepository.findBySubcategorySubcategoryId(
                         serviceSubcategory.getSubcategoryId()).orElseThrow().getUds())
                 .isEqualTo(2);
+    }
+
+    @Test
+    void rejectsDeliveryAboveAvailableStockEvenWhenItExceedsTheRequestedQuantity() {
+        StockEntity stock = stockRepository.findBySubcategorySubcategoryId(
+                serviceSubcategory.getSubcategoryId()).orElseThrow();
+        stock.setUds(2);
+        stock.setWarehouseUnits(2);
+        stockRepository.saveAndFlush(stock);
+        ServiceRequestEntity request = createRequest(serviceSubcategory, 2);
+        requestService.assign(request.getServiceRequestId(), workerId);
+        requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> requestService.resolveWithDestinations(
+                        request.getServiceRequestId(),
+                        "HOUSEKEEPING",
+                        workerId,
+                        "Laura Méndez",
+                        new TaskResolutionDto(3, 0,
+                                List.of(new TaskProductDestinationDto(stock.getProductId(), 3, 0, 0, 0)),
+                                UUID.randomUUID().toString())))
+                .isInstanceOf(StockInsufficientException.class)
+                .hasMessageContaining("disponibles 2")
+                .hasMessageContaining("solicitadas 3");
+
+        assertThat(requestRepository.findById(request.getServiceRequestId()).orElseThrow().getStatus())
+                .isEqualTo("IN_PROGRESS");
+        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(2);
     }
 
     @Test
@@ -213,7 +381,7 @@ class StockAssignmentIT {
     }
 
     @Test
-    void resolvingAReusableProductRequestDoesNotCreateAnAutomaticStockMovement() {
+    void resolvingAReusableProductRequestTracksDeliveryAndUnitsInUse() {
         RequestSubcategoryEntity reusableSubcategory = subcategoryRepository.findAll().stream()
                 .filter(subcategory -> "SERVICE".equals(subcategory.getCategory().getType())
                         && subcategory.getCategory().getName().startsWith("Toallas y"))
@@ -228,13 +396,16 @@ class StockAssignmentIT {
         requestService.start(request.getServiceRequestId(), "HOUSEKEEPING", workerId);
         requestService.resolve(request.getServiceRequestId(), "HOUSEKEEPING", workerId, "Laura Méndez");
 
-        assertThat(stockRepository.findById(stock.getProductId()).orElseThrow().getUds()).isEqualTo(500);
+        StockEntity updatedStock = stockRepository.findById(stock.getProductId()).orElseThrow();
+        assertThat(updatedStock.getUds()).isEqualTo(498);
+        assertThat(updatedStock.getInUseUnits()).isEqualTo(2);
         assertThat(movementRepository.findAllByProductProductIdOrderByCreatedAtDescMovementIdDesc(
                 stock.getProductId()).stream()
                 .filter(movement -> request.getServiceRequestId().equals(
                         movement.getServiceRequest() == null ? null
                                 : movement.getServiceRequest().getServiceRequestId())))
-                .isEmpty();
+                .extracting("movementType")
+                .containsExactly("DELIVERY_TO_CABIN");
     }
 
     @Test
@@ -269,7 +440,7 @@ class StockAssignmentIT {
                 "Repaso del baño.",
                 "Retirada de basura.",
                 "Cambio de papeleras.",
-                "Otros amenities disponibles."}) {
+                "Otros productos de cortesía disponibles."}) {
             RequestSubcategoryEntity subcategory = findServiceSubcategory(serviceName);
             assertThat(stockRepository.findAllBySubcategorySubcategoryId(
                     subcategory.getSubcategoryId()))
