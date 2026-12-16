@@ -168,6 +168,16 @@ tbody tr:last-child td { border: 0; }
 .supplier-order-status.status-sent { color: #c2410c; background: #ffedd5; }
 .supplier-order-status.status-received { color: #166534; background: #dcfce7; }
 .supplier-order-status.status-cancelled { color: #991b1b; background: #fee2e2; }
+.form-grid label.active-toggle {
+  display: inline-flex; width: fit-content; min-height: 34px; box-sizing: border-box;
+  flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px;
+  border: 1px solid #d7e6eb; border-radius: 9px; background: #f7fbfc;
+  color: #315568; font-size: .82rem; cursor: pointer;
+}
+.form-grid .active-toggle input[type=checkbox] {
+  width: 15px; height: 15px; min-height: 0; margin: 0; padding: 0;
+  accent-color: #167f9f; cursor: pointer;
+}
 @media (max-width: 640px) {
   .supplier-account-form { grid-template-columns: 1fr; }
   .supplier-order-panel { padding: 14px; }
