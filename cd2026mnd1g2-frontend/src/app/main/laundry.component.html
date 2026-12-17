@@ -15,7 +15,7 @@
               <small class="quantity-help">Indica una cantidad entera entre 1 y {{ product.laundryPendingUnits }}.</small>
             }
             <button type="button" [disabled]="isMoving || !isValidPendingQuantity(product)"
-              (click)="move(product, 'PENDING', 'WASHING')">A lavando</button>
+              (click)="move(product, 'PENDING', 'WASHING')">Lavar</button>
           }
         </div>
       } @empty {
@@ -29,7 +29,7 @@
           <strong>{{ product.name }}</strong>
           <span>{{ product.laundryWashingUnits }} uds.</span>
           @if (canManageLaundry) {
-            <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">A limpio</button>
+            <button type="button" [disabled]="isMoving" (click)="move(product, 'WASHING', 'CLEAN')">Limpio</button>
           }
         </div>
       } @empty {
