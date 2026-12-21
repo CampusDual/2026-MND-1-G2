@@ -131,9 +131,9 @@ Las cuentas de proveedor no se crean mediante registro público ni se incluyen c
 El proveedor inicia sesión desde la pantalla habitual con esas credenciales. La opción **Mis pedidos** muestra únicamente las órdenes de compra de la cuenta autenticada y permite consultar su detalle y actualizar el estado/fecha de entrega mientras el pedido no esté recibido ni cancelado. La administración crea pedidos desde la expansión **Ver pedido** de la fila del proveedor en **Stock > Proveedores**; la tabla **PEDIDOS REALIZADOS** permite revisar los pedidos y abrir su detalle.
 
 La migración `V11__SeedDemoWorkers` crea de forma idempotente estas cuentas de demostración:
-- `Laura Méndez` / `worker1234`
-- `Daniel Rodríguez` / `worker1234`
-- `Sofía Castro` / `worker1234`
+- `laura.méndez` / `worker1234`
+- `daniel.rodríguez` / `worker1234`
+- `sofía.castro` / `worker1234`
 
 Los nombres completos son sus nombres de usuario, ya que el esquema actual no almacena un nombre visible independiente. Las contraseñas se persisten con BCrypt. Solo el administrador puede asignar o reasignar solicitudes.
 
