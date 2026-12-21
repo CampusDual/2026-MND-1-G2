@@ -367,6 +367,23 @@ class StockAssignmentIT {
     }
 
     @Test
+    void repairsPendingRequestAlreadyLinkedToWorker() {
+        ServiceRequestEntity request = createRequest(serviceSubcategory, 1);
+        request.setWorker(workerRepository.findById(workerId).orElseThrow());
+        requestRepository.saveAndFlush(request);
+
+        requestService.assign(request.getServiceRequestId(), workerId);
+
+        assertThat(requestRepository.findById(request.getServiceRequestId()).orElseThrow().getStatus())
+                .isEqualTo("ASSIGNED");
+        assertThat(requestService.findAssignedByDepartment("HOUSEKEEPING", workerId))
+                .anySatisfy(workerRequest -> {
+                    assertThat(workerRequest.serviceRequestId()).isEqualTo(request.getServiceRequestId());
+                    assertThat(workerRequest.status()).isEqualTo("ASSIGNED");
+                });
+    }
+
+    @Test
     void doesNotConsumeTwiceWhenAResolvedRequestIsRepeated() {
         ServiceRequestEntity request = createRequest(serviceSubcategory, 3);
         requestService.assign(request.getServiceRequestId(), workerId);

@@ -3,6 +3,8 @@ import { requestPriorityLabel, requestStatusLabel } from './request-labels';
 describe('request labels', () => {
   it('translates every request status', () => {
     expect(requestStatusLabel('PENDING')).toBe('Pendiente');
+    expect(requestStatusLabel('Pending')).toBe('Pendiente');
+    expect(requestStatusLabel(' PENDING  ')).toBe('Pendiente');
     expect(requestStatusLabel('ASSIGNED')).toBe('Asignada');
     expect(requestStatusLabel('IN_PROGRESS')).toBe('En curso');
     expect(requestStatusLabel('RESOLVED')).toBe('Completada');

@@ -343,8 +343,13 @@ public class RequestServiceImpl implements RequestService {
         if ("RESOLVED".equals(request.getStatus())) {
             throw new RequestConflictException("No se puede reasignar una solicitud finalizada");
         }
-        if (request.getWorker() != null
-                && Objects.equals(request.getWorker().getWorkerId(), worker.getWorkerId())) {
+        boolean alreadyAssignedToWorker = request.getWorker() != null
+                && Objects.equals(request.getWorker().getWorkerId(), worker.getWorkerId());
+        if (alreadyAssignedToWorker) {
+            if (PENDING.equals(request.getStatus())) {
+                transition(request, ASSIGNED);
+                return mapAdminRequest(requestRepository.save(request));
+            }
             return mapAdminRequest(request);
         }
         request.setWorker(worker);

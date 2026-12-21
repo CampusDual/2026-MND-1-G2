@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import { Subscription, interval } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { AdminRequest, Cabin, CabinStay, RequestService } from '../core/request.service';
+import { requestStatusLabel } from '../core/request-labels';
 
 @Component({
   selector: 'app-cabins',
@@ -285,16 +286,7 @@ export class CabinsComponent implements OnInit, OnDestroy {
   }
 
   statusLabel(status: string): string {
-    const labels: Record<string, string> = {
-      PENDING: 'Pendiente',
-      ASSIGNED: 'Pendiente',
-      IN_PROGRESS: 'En curso',
-      PARTIAL: 'Resuelta parcialmente',
-      CANNOT_COMPLETE: 'No se pudo completar',
-      RESOLVED: 'Resuelta',
-      CANCELLED: 'Cancelada'
-    };
-    return labels[status] ?? status;
+    return requestStatusLabel(status);
   }
 
   goToAdmin(): void {

@@ -17,7 +17,7 @@ const REQUEST_PRIORITY_LABELS: Record<string, string> = {
 };
 
 export function requestStatusLabel(status: string): string {
-  return REQUEST_STATUS_LABELS[status] ?? 'Estado desconocido';
+  return REQUEST_STATUS_LABELS[status.trim().toUpperCase()] ?? 'Estado desconocido';
 }
 
 export function requestPriorityLabel(priority: string): string {
