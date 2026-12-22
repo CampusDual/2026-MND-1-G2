@@ -126,7 +126,10 @@ En el arranque se crea un usuario admin:
 - usuario: `admin`
 - contraseña: `admin1234`
 
-Las cuentas de proveedor no se crean mediante registro público ni se incluyen con contraseñas de demostración. Si aún no existen los tres proveedores demo, el administrador primero los registra en **Stock > Proveedores** y vincula sus productos. Para dar acceso a cada uno, pulsa **Ver pedido** en la fila correspondiente, completa **Acceso del proveedor** y guarda un nombre de usuario y una contraseña inicial propia (mínimo 8 caracteres). Puede repetir el proceso para restablecer las credenciales; la contraseña se almacena con BCrypt y nunca se devuelve en consultas. El administrador debe entregar usuario y contraseña al proveedor por un canal seguro; no hay credenciales demo predefinidas.
+Las cuentas de proveedor se crean en la pestaña de proveedores (en stock) desde un usuario de administrador. Además del nombre del usuario se le asigna ahí una contraseña. De ejemplo hay creado el siguiente usuario de proveedor: 
+
+- usuario: `Proledia`
+- contraseña: `proledia1234`
 
 El proveedor inicia sesión desde la pantalla habitual con esas credenciales. La opción **Mis pedidos** muestra únicamente las órdenes de compra de la cuenta autenticada y permite consultar su detalle y actualizar el estado/fecha de entrega mientras el pedido no esté recibido ni cancelado. La administración crea pedidos desde la expansión **Ver pedido** de la fila del proveedor en **Stock > Proveedores**; la tabla **PEDIDOS REALIZADOS** permite revisar los pedidos y abrir su detalle.
 
