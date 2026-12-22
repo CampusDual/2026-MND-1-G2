@@ -126,13 +126,6 @@ En el arranque se crea un usuario admin:
 - usuario: `admin`
 - contraseña: `admin1234`
 
-Las cuentas de proveedor se crean en la pestaña de proveedores (en stock) desde un usuario de administrador. Además del nombre del usuario se le asigna ahí una contraseña. De ejemplo hay creado el siguiente usuario de proveedor: 
-
-- usuario: `Proledia`
-- contraseña: `proledia1234`
-
-El proveedor inicia sesión desde la pantalla habitual con esas credenciales. La opción **Mis pedidos** muestra únicamente las órdenes de compra de la cuenta autenticada y permite consultar su detalle y actualizar el estado/fecha de entrega mientras el pedido no esté recibido ni cancelado. La administración crea pedidos desde la expansión **Ver pedido** de la fila del proveedor en **Stock > Proveedores**; la tabla **PEDIDOS REALIZADOS** permite revisar los pedidos y abrir su detalle.
-
 La migración `V11__SeedDemoWorkers` crea de forma idempotente estas cuentas de demostración:
 - `laura.méndez` / `worker1234`
 - `daniel.rodríguez` / `worker1234`
@@ -141,6 +134,13 @@ La migración `V11__SeedDemoWorkers` crea de forma idempotente estas cuentas de 
 Los nombres completos son sus nombres de usuario, ya que el esquema actual no almacena un nombre visible independiente. Las contraseñas se persisten con BCrypt. Solo el administrador puede asignar o reasignar solicitudes.
 
 Al iniciar sesión, cada trabajador accede únicamente a Trabajadores y Stock; su perfil y sus tareas se identifican a partir del usuario autenticado. El administrador mantiene acceso a Cliente, Trabajadores, Stock y su panel, y puede seleccionar cualquier trabajador para consultar sus tareas.
+
+Las cuentas de proveedor se crean en la pestaña de proveedores (en stock) desde un usuario de administrador. Además del nombre del usuario se le asigna ahí una contraseña. De ejemplo hay creado el siguiente usuario de proveedor: 
+
+- usuario: `Proledia`
+- contraseña: `proledia1234`
+
+El proveedor inicia sesión desde la pantalla habitual con esas credenciales. La opción **Mis pedidos** muestra únicamente las órdenes de compra de la cuenta autenticada y permite consultar su detalle y actualizar el estado/fecha de entrega mientras el pedido no esté recibido ni cancelado. La administración crea pedidos desde la expansión **Ver pedido** de la fila del proveedor en **Stock > Proveedores**; la tabla **PEDIDOS REALIZADOS** permite revisar los pedidos y abrir su detalle.
 
 La pestaña Stock recibe cambios mediante Server-Sent Events después de confirmar operaciones de inventario; no realiza consultas periódicas.
 
